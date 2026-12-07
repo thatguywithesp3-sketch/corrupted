@@ -1,7 +1,7 @@
 import {
   acceptOffer, allTo, campaignAct, currentDoc, declineScheme, electionNight, liveKids, lockSafe, pickHeir, pickOption,
   setAppetite, setHero, signForm, signScheme, sleep, toOffice, toggleKidPay, newGame, restart,
-  isFatal, schemeDelta, officeDone, endDay, enabledOptions, kidStashTarget, totalMoney, getEra, actOnBiz, actOnRival, bizActs, rivalActs, didAct, actOnInst, instActs, CITY_RULES, RULES, dirtyTotal, chronPick
+  isFatal, schemeDelta, officeDone, endDay, enabledOptions, kidStashTarget, totalMoney, getEra, actOnBiz, actOnRival, bizActs, rivalActs, didAct, actOnInst, instActs, CITY_RULES, RULES, dirtyTotal, chronPick, chronPages, congressVotes, REGIME_FROM
 } from '../engine';
 import type { Delta, GameState } from '../engine';
 
@@ -191,14 +191,21 @@ export { restart };
  *  buys promotions when it can, and spends up to `cityMoves` city moves every morning. */
 export interface GoalBot { dream: 0 | 1 | 2 | 3; greed: number; cityMoves: number }
 
+/** the last year of each power of Era II */
+const TURN_EVE = new Set(Object.values(REGIME_FROM).map((y) => y - 1));
+
 function goalScore(s: GameState, d: Delta, g: GoalBot): number {
   if (isFatal(s, d)) return 1e6;
   const p = s.shadow > 0 ? s.patron : s.patron + (d.p || 0);
   const m = [p, s.people + (d.n || 0), s.system + (d.s || 0)];
   let edge = m.reduce((a, x) => a + Math.max(0, Math.abs(x - 50) - 20) ** 2, 0);
   // careers need the patron's favour for every promotion offer
-  const career = g.dream === 1 || g.dream === 3 || (g.dream === 0 && !s.estate && s.rank < 2);
+  const era2 = s.era === 2;
+  const career = g.dream === 1 || g.dream === 3 || (g.dream === 0 && (era2 ? !s.industry && s.rank < RULES.trust.rank : !s.estate && s.rank < 2));
   if (career) edge += Math.max(0, RULES.offers.patronMin + 11 - p) ** 2 * 0.5 + Math.max(0, p - 88) ** 2 * 3;
+  // Era II: in the last year of a power an attentive player steps back from its patron — the next power takes
+  // those who stood too close down a level
+  if (era2 && TURN_EVE.has(s.year)) edge += Math.max(0, p - (RULES.regime.closeFrom - 2)) ** 2 * 2;
   const t = Math.max(0, s.threat + (d.i || 0));
   const money = (d.cash || 0) + (d.clean || 0);
   return edge * 3 + t * (g.dream === 2 ? 3 : 1.5) + (t * t) / 40 - (money * g.greed) / 120;
@@ -209,7 +216,10 @@ export function goalStep(s: GameState, g: GoalBot): GameState {
     case 'form': return signForm(setHero(s, { origin: g.dream === 0 ? 2 : g.dream === 2 ? 1 : 0, dream: g.dream }));
     case 'morning': {
       let n = s;
-      const keep = g.dream === 0 && !n.estate ? RULES.estate.price : g.dream === 1 || g.dream === 3 ? (getEra(n.era).ranks[n.rank + 1]?.cost ?? RULES.presidentFee) : 0;
+      const nextCost = getEra(n.era).ranks[n.rank + 1]?.cost ?? RULES.presidentFee;
+      const keep = n.era === 2
+        ? (g.dream === 0 ? (n.industry ? 0 : n.rank < RULES.trust.rank ? nextCost : RULES.trust.price) : g.dream === 1 || g.dream === 3 ? nextCost : 0)
+        : g.dream === 0 && !n.estate ? RULES.estate.price : g.dream === 1 || g.dream === 3 ? nextCost : 0;
       for (let k = 0; k < g.cityMoves; k++) { const m = cityMove(n, 'wise', keep, g.dream === 2); if (!m || m === n) break; n = m; }
       return toOffice(n);
     }
@@ -234,10 +244,21 @@ export function goalStep(s: GameState, g: GoalBot): GameState {
     case 'night': {
       const ids = s.offers.map((o) => o.id), R = getEra(s.era).ranks, money = totalMoney(s);
       const next = R[s.rank + 1];
+      if (s.era === 2) {
+        // Era II: the trust for the industrialist, a post that survives the powers, the summit through the apparatus
+        const T = RULES.trust;
+        // steering between powers: sit out the turmoil on a modest post, climb once the last power has settled
+        if (ids.includes('promo') && s.rank >= 1 && s.year < T.from - 1 && g.dream !== 2) return sleep(s);
+        if (g.dream === 0 && ids.includes('trust') && s.clean >= T.price) return acceptOffer(s, 'trust');
+        if (g.dream === 0 && ids.includes('promo') && s.rank < T.rank && money >= next.cost) return acceptOffer(s, 'promo');
+        if (g.dream === 0 && ids.includes('retire') && s.industry && s.threat >= 45) return acceptOffer(s, 'retire');
+        if (g.dream === 3 && ids.includes('pres')) return money >= RULES.summit2.fee && congressVotes(s) > RULES.summit2.win ? acceptOffer(s, 'pres') : sleep(s);
+        if (g.dream === 1 && ids.includes('retire') && s.year >= T.from && s.rank >= RULES.power.rank && s.threat >= 45) return acceptOffer(s, 'retire');
+      }
       if (ids.includes('estate') && (g.dream === 0 || s.clean > RULES.estate.price * 2)) return acceptOffer(s, 'estate');
       if (g.dream === 3 && ids.includes('pres') && money >= RULES.presidentFee + 2000 && s.threat < 60) return acceptOffer(s, 'pres');
       if ((g.dream === 1 || g.dream === 3) && ids.includes('promo') && money >= next.cost) return acceptOffer(s, 'promo');
-      if (g.dream === 0 && ids.includes('promo') && s.rank < 2 && money >= next.cost) return acceptOffer(s, 'promo');
+      if (s.era !== 2 && g.dream === 0 && ids.includes('promo') && s.rank < 2 && money >= next.cost) return acceptOffer(s, 'promo');
       if (g.dream === 2 && ids.includes('retire') && s.threat < RULES.dreamCleanThreat - 2) return acceptOffer(s, 'retire');
       if (g.dream === 0 && ids.includes('retire') && s.dreamDone) return acceptOffer(s, 'retire');
       if (ids.includes('retire') && s.threat >= 75) return acceptOffer(s, 'retire');
@@ -250,6 +271,24 @@ export function goalStep(s: GameState, g: GoalBot): GameState {
     case 'elect': return electionNight(s, false);
     default: return s;
   }
+}
+
+/** One first life of Era II (1914 →) played by a goal bot: it answers the great events by the same score it
+ *  uses for documents. Returns the final state (screen 'ending'). */
+export function playGoalLife2(seed: number, g: GoalBot, maxSteps = 9000) {
+  let s = newGame(seed, 2);
+  for (let i = 0; i < maxSteps && s.screen !== 'ending'; i++) {
+    let n: GameState;
+    if (s.screen === 'chronicle') {
+      const page = chronPages(s)[s.chron!.step];
+      let bi = 0, bs = Infinity;
+      page.opts.forEach((o, k) => { const sc = goalScore(s, o.d as Delta, g); if (sc < bs) { bs = sc; bi = k; } });
+      n = chronPick(s, bi);
+    } else n = goalStep(s, g);
+    if (n === s) break;
+    s = n;
+  }
+  return s;
 }
 
 /** One first life of Era I played by a goal bot; returns the final state (screen 'ending'). */

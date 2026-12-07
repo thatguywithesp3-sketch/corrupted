@@ -39,7 +39,16 @@ export const RULES = {
   /** an era ends by the calendar too: the service stops when the next era's year comes (Era II ends in 1941) */
   eraByCalendar: true,
   /** Era II goal «Господар промисловості»: the post of the «Аурумсталь» trust, offered under the soviets from this rank */
-  trust: { price: 6000, from: 1922, rank: 2 },
+  /** Era II, «Господар промисловості»: the trust «Аурумсталь», offered under the councils from the second level */
+  trust: { price: 3200, from: 1922, rank: 1 },
+  /** Era II, «Місце при владі»: the level the head of the house must hold when the service ends under the councils */
+  power: { rank: 2 },
+  /** Era II: every change of power checks those who served the old one. The higher the post and the closer to the
+   *  old patron, the more questions; whoever stood too close is taken down a level. Steering between powers is the game. */
+  regime: { turnThreat: 8, perRank: 4, closeFrom: 58, closeK: 0.6, demoteFrom: 63 },
+  /** Era II, «Батько нації»: the summit is reached through the apparatus — a congress that votes the way the patron
+   *  and the system say (no campaign): delegates = base + patron·kP + system·kS, more than `win` to win */
+  summit2: { fee: 1000, from: 1922, base: 6, kP: 0.45, kS: 0.35, win: 52, losePatron: 15, loseThreat: 10 },
   /** city moves a year: base + one per rank */
   cityMoves: { base: 3, perRank: 1 },
   endings: {

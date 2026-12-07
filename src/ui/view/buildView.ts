@@ -270,10 +270,11 @@ export function buildView(ctx: Ctx): any {
   // no spoilers: until the councils come (1922) the goal speaks only of what the player already knows (Max, 21.11);
   // the trust, the apparatus and the party appear in the line once they exist in the city
   const soon = s.year < T.from, rk = G.rankName(s).toLowerCase();
-  const dreamProg2 = [s.industry ? 'трест «Аурумсталь» ваш — втримайте його до кінця служби' : soon ? 'нагода прибрати до рук велике підприємство ще трапиться — збирайте чисті гроші' : s.rank < T.rank ? 'спершу треба дорости до третього рівня — зараз ' + rk : fmt(s.clean) + ' з ' + fmt(T.price) + ' чистими на крісло директора тресту «Аурумсталь»',
-    soon ? 'зараз ' + rk + '; головне — втриматися на службі, хоч би хто правив містом' : s.rank >= 1 ? 'ви вже в апараті рад: ' + rk + ' — тепер лише не впасти' : 'зараз ' + rk + ', треба хоча б на рівень вище',
+  const need1 = G.rankName(s, G.RULES.power.rank).toLowerCase(), votes = G.congressVotes(s);
+  const dreamProg2 = [s.industry ? 'трест «Аурумсталь» ваш — втримайте його до кінця служби' : soon ? 'нагода прибрати до рук велике підприємство ще трапиться — збирайте чисті гроші й не висовуйтеся' : s.rank < T.rank ? 'спершу треба дорости до другого рівня — зараз ' + rk : fmt(s.clean) + ' з ' + fmt(T.price) + ' чистими на крісло директора тресту «Аурумсталь»',
+    soon ? 'зараз ' + rk + '; кожна нова влада перевіряє тих, хто служив старій — пересидьте бурю й підніміться, коли все вляжеться' : s.rank >= G.RULES.power.rank ? 'ви — ' + rk + ': тепер лише не впасти до відставки' : 'зараз ' + rk + ', а піти зі служби треба не нижче, ніж ' + need1,
     (s.year < 1920 ? 'загроза ' : 'увага органів ') + tv + ' — на відставці має бути менше ' + G.RULES.dreamCleanThreat,
-    'зараз ' + rk + ', а вершина — ' + (soon ? 'перша особа держави' : 'генеральний секретар партії')][s.dream] || '';
+    soon ? 'зараз ' + rk + ', а вершина — перша особа держави' : s.rank < R.length - 1 ? 'зараз ' + rk + '; на з’їзд висувають лише з найвищої посади' : 'за вас зараз ' + votes + '% делегатів з’їзду, треба більше ' + G.RULES.summit2.win + ' — важать покровитель і система'][s.dream] || '';
   v.dreamText = C.dreams[s.dream].t + ': ' + (s.era === 2 ? dreamProg2 : dreamProg) + '.';
   v.paperName = G.paperOf(s);
   // the blotter under the papers: leather under the empire, plywood in the civil war, red baize under the councils
@@ -471,7 +472,7 @@ export function buildView(ctx: Ctx): any {
   v.endTiles = [
     { label: 'РОДУ ДІСТАНЕТЬСЯ', big: fmt(heirGets), unit: 'кр.', sub: e.dream ? 'разом із +1 000 за мрію' : 'чистими грошима', c: Gc.c, bg: Gc.bg, bd: Gc.c, flex: '1.35' },
     { label: e.kind === 'flee' ? 'КИНУТО ВДОМА' : 'ВТРАЧЕНО', big: fmt(e.lost), unit: 'кр.', sub: e.lost ? 'конфіскат і схованки' : 'нічого не забрали', c: e.lost ? Rr.c : Gr.c, bg: e.lost ? Rr.bg : Gr.bg, bd: e.lost ? Rr.c : Gr.c, flex: '1' },
-    { label: 'НА СЛУЖБІ', big: String(s.served), unit: 'р.', sub: e.kind === 'summit' ? (s.gender === 'f' ? 'Дожеса' : 'Дож') : G.rankName(s), c: Bl.c, bg: Bl.bg, bd: Bl.c, flex: '0.9' }
+    { label: 'НА СЛУЖБІ', big: String(s.served), unit: 'р.', sub: e.kind === 'summit' ? (s.era === 2 ? (s.gender === 'f' ? 'Перша секретарка' : 'Перший секретар') : s.gender === 'f' ? 'Дожеса' : 'Дож') : G.rankName(s), c: Bl.c, bg: Bl.bg, bd: Bl.c, flex: '0.9' }
   ];
   const B: any[] = [];
   const head = (t: string, k: { c: string }) => B.push({ head: true, row: false, t, c: k.c, bg: '', mark: '', v: '' });
@@ -480,7 +481,7 @@ export function buildView(ctx: Ctx): any {
   row(C.dreams[s.dream].t, e.dream ? Au : Gr, e.dream ? '★' : '—', e.dream ? 'здійснено · +1 000' : 'не здійснено');
   head('СПАДКОЄМЕЦЬ ОТРИМУЄ', Bl);
   row('Чистий статок роду', Gc, '+', fmt(heirGets) + ' кр.');
-  if (e.kind === 'summit') row('Тінь дожа: Покровитель стоїть на 70', Bl, '✦', '5 років');
+  if (e.kind === 'summit') row((s.era === 2 ? 'Тінь першого секретаря' : 'Тінь дожа') + ': Покровитель стоїть на 70', Bl, '✦', '5 років');
   if (e.kind === 'retire') row('Ім’я без плям — місто ставиться прихильно', Bl, '✓');
   if (e.kidAssets) row('Записано на дітей — конфіскація не торкнулась. Дістанеться тому, кого оберете', Gc, '✓', fmt(e.kidAssets) + ' кр.');
   if (e.kind === 'collapse' || e.kind === 'flee') {
