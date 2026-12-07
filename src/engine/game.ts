@@ -3,7 +3,7 @@ import { rand, randInt } from './rng';
 import { RULES } from './rules';
 import { startChronicle, eventFor, startEvent } from './chronicle';
 import { REGIME_TURN, dressRivals, regimeOf, paperOf } from './regime';
-import { carryCity, CITY_V, cityEvening, cityMorning, inheritCity, initCity } from './city';
+import { carryCity, CITY_V, cityEvening, cityMorning, inheritCity, initCity, rivalCase } from './city';
 import { applyStory, cardById, dealYear, deckOf } from './deck';
 import { clamp100, fmt, fk, kinFor, mapText } from './text';
 import type {
@@ -732,11 +732,16 @@ export function sleep(s: GameState): GameState {
 function regimeTurn(s: GameState, n: GameState) {
   const was = regimeOf({ era: s.era, year: n.year - 1 }), now = regimeOf(n);
   if (!now || now === 'empire' || was === now) return;
-  const before: Record<string, string> = {};
-  n.city?.rivals.forEach((r) => { before[r.id] = r.name; });
+  const CASES = ['gen', 'dat', 'acc', 'ins'] as const;
+  const before: Record<string, string> = {}, beforeCase: Record<string, string[]> = {};
+  n.city?.rivals.forEach((r) => { before[r.id] = r.name; beforeCase[r.id] = CASES.map((k) => rivalCase(r, k)); });
   dressRivals(n.city, now);
   // the city's news of the night was written under the old names: the morning paper prints them under the new ones
-  n.city?.news.forEach((x) => { const r = x.rival ? n.city!.rivals.find((y) => y.id === x.rival) : null; const old = x.rival ? before[x.rival] : ''; if (r && old && old !== r.name) { x.head = x.head.split(old).join(r.name); x.text = x.text.split(old).join(r.name); } });
+  n.city?.news.forEach((x) => { const r = x.rival ? n.city!.rivals.find((y) => y.id === x.rival) : null; const old = x.rival ? before[x.rival] : ''; if (r && old && old !== r.name) {
+    // the name in every case it was printed in («Пані Ельзі Берг» → «Товаришці Берг»)
+    const swap = (t: string) => CASES.reduce((acc, k, i) => acc.split(beforeCase[r.id][i]).join(rivalCase(r, k)), t).split(old).join(r.name);
+    x.head = swap(x.head); x.text = swap(x.text);
+  } });
   const t = REGIME_TURN[now];
   n.headline = t.h; n.body = t.b; n.art = now === 'soviet' ? 'council' : 'portrait';
   n.report.push(line(`Посаду перейменовано: тепер ви — ${rankName(n).toLowerCase()}.`, 'neu', 'patron', true));

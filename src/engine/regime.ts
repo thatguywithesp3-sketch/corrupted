@@ -13,6 +13,17 @@ export function regimeOf(s: { era: number; year: number }): Regime | null {
   return s.year >= REGIME_FROM.soviet ? 'soviet' : s.year >= REGIME_FROM.civil ? 'civil' : s.year >= REGIME_FROM.vnr ? 'vnr' : s.year >= REGIME_FROM.provisional ? 'provisional' : 'empire';
 }
 
+/** who stands over the official, in the case a sentence needs: the governor (Era I and the empire), the commissar
+ *  of the Provisional Government, the provincial commissar of the ВНР, the head of the revcom, the party secretary */
+const PATRON_WORD: Record<Regime, [string, string, string]> = {
+  empire: ['губернатор', 'губернатора', 'губернатору'],
+  provisional: ['комісар', 'комісара', 'комісару'],
+  vnr: ['губернський комісар', 'губернського комісара', 'губернському комісару'],
+  civil: ['голова ревкому', 'голови ревкому', 'голові ревкому'],
+  soviet: ['секретар губкому', 'секретаря губкому', 'секретарю губкому']
+};
+export const patronWord = (s: { era: number; year: number }, k: 'nom' | 'gen' | 'dat' = 'nom') => PATRON_WORD[regimeOf(s) || 'empire'][k === 'nom' ? 0 : k === 'gen' ? 1 : 2];
+
 /** the city paper's name in a given year: «Вісник» → «Аурумська правда» (1917–1920) → «Трибуна праці» (from 1920) */
 export function paperOf(s: { era: number; year: number }): string {
   if (s.era === 1 || (s.era === 2 && s.year < 1917)) return 'Вісник Порт-Аурума';
@@ -45,6 +56,17 @@ type RivalLook = { name: string; title: string; f?: boolean; cases?: { gen: stri
  *  Empire and the Provisional Government keep Era I's second generation as they are. */
 export const RIVAL_LOOK: Partial<Record<Regime, Record<string, RivalLook>>> = {
   civil: {
+    r1: {
+      name: 'Громадянин Солонар', title: 'власник ливарні під наглядом ревкому',
+      cases: { gen: 'Громадянина Солонара', dat: 'Громадянину Солонару', acc: 'Громадянина Солонара', ins: 'Громадянином Солонаром' },
+      file: { age: 57, from: 'купець першої гільдії, тепер «буржуазний елемент»', bio: 'Ливарня ще його, але біля воріт стоїть караул ревкому, а в конторі сидить уповноважений. Солонар платить контрибуції, годує робітничу їдальню й чекає, чия візьме. Домни без нього не запустити — і він це знає.', likes: 'охоронні грамоти, тверду валюту, старих майстрів', weak: 'його склади описано; один підпис — і вони «народні»', quote: '«Влада міняється. Чавун — ні.»' }
+    },
+    r2: {
+      name: 'Товаришка Берг', title: 'редакторка «Трибуни праці»', f: true,
+      cases: { gen: 'Товаришки Берг', dat: 'Товаришці Берг', acc: 'Товаришку Берг', ins: 'Товаришкою Берг' },
+      file: { age: 54, from: 'колишня видавчиня «Голосу Порту»', bio: 'Ельза Берг вчасно змінила шапку газети й тепер редагує «Трибуну праці». Вона досі продає думку міста, тільки покупець тепер один. Її статті читають у губвиконкомі раніше за протоколи.', likes: 'передовиці, списки «примазаних», чай без цукру', weak: 'сама була «буржуазною пресою» і знає, що це пам’ятають', quote: '«Я завжди писала правду. Просто правда змінилася.»' },
+      portrait: 'art/rivals/r2-e2.jpg'
+    },
     r3: {
       name: 'Всеволод Кречетов-Задонський', title: 'ротмістр армії монархістів',
       cases: { gen: 'Всеволода Кречетова-Задонського', dat: 'Всеволоду Кречетову-Задонському', acc: 'Всеволода Кречетова-Задонського', ins: 'Всеволодом Кречетовим-Задонським' },
