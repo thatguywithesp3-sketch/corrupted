@@ -2,15 +2,18 @@
 // north-west, the old town on the bay with the town hall on the water, the market square and the opera, the harbour
 // on the bay's south shore, the lighthouse on its island, the river with its stone bridge, the new districts south),
 // drawn in the hand of its era:
-//   Era I  — an engraved and hand-tinted plan: every ordinary house a small block seen from above and the south, its
-//            hipped roof hatched, its front wall pricked with windows, all in quiet tones so the painted places and
-//            the shops stand out without shouting; the bay shaded along the shore, sailing ships at anchor.
+//   Era I  — a city plan as the 1870s engraved and tinted it: street blocks outlined in ink, the houses in them laid
+//            flat in carmine wash with fine hatching and a heavier shade line on their south-east edges (light from the
+//            north-west); water drawn in waterlines that follow the shore, the castle hill in hachures, gardens as
+//            little shaded trees, a graduated border, a compass rose and a framed cartouche; sailing ships at anchor.
+//            The painted places stand on it in elevation, as the vignettes of the period did.
 //   Era II — a municipal survey of the 1920s (look.style 'plan'): flat tints per district, black outlines, industrial
 //            hatching, sans-serif lettering, a lettered grid for finding addresses, steamers in the harbour.
 import { memo } from 'react';
 import * as G from '../../engine';
 import type { PlanLook } from '../skin';
 import { DECOR, SHEET } from './mapLayout';
+import { CITY, WALLS, ROOFS } from './planCity';
 
 const INK = '#2A2014', PAPER = '#E8DBB8', ROAD = '#F0E6C6';
 const f = (n: number) => n.toFixed(2);
@@ -29,9 +32,14 @@ const SQUARES = [
 // Engraved: the roof is lifted by the height of the walls and the front wall (the side facing south, towards the
 // viewer) hangs below it; the roof is hipped, its sunlit slope lighter. Survey: the bare footprint.
 const WALL = 1.15;
+/** the edges of a clockwise outline that face south-east (away from the light): the engraver's shade line */
+const shadeEdges = (q: G.Pt[]) => q.map((p, i) => {
+  const n = q[(i + 1) % q.length], nx = n[1] - p[1], ny = -(n[0] - p[0]);
+  return nx + ny > 0.05 ? `M${f(p[0])} ${f(p[1])}L${f(n[0])} ${f(n[1])}` : '';
+}).join('');
 const HOUSES = (() => {
   const plan = G.getPlan();
-  const front: string[] = [], roofs: string[][] = [[], [], []], ridge: string[] = [], lit: string[] = [], foot: string[] = [];
+  const front: string[] = [], roofs: string[][] = [[], [], []], ridge: string[] = [], lit: string[] = [], foot: string[] = [], shade: string[] = [];
   plan.bldgs.forEach((b, i) => {
     const a = (b.r * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a);
     const Q = (u: number, v: number, dy = 0): G.Pt => [b.x + u * ca - v * sa, b.y + u * sa + v * ca + dy];
@@ -50,9 +58,37 @@ const HOUSES = (() => {
     const c = (long ? [Q(-hw, -hh), Q(-hw, hh), Q(hw, -hh), Q(hw, hh)] : [Q(-hw, -hh), Q(hw, -hh), Q(-hw, hh), Q(hw, hh)]).map(up);
     ridge.push(`M${S(R1)}L${S(R2)}M${S(c[0])}L${S(R1)}L${S(c[1])}M${S(c[2])}L${S(R2)}L${S(c[3])}`);
     lit.push(long ? `M${S(up(Q(-hw, -hh)))}L${S(up(Q(hw, -hh)))}L${S(R2)}L${S(R1)}Z` : `M${S(up(Q(-hw, -hh)))}L${S(up(Q(-hw, hh)))}L${S(R2)}L${S(R1)}Z`);
+    shade.push(shadeEdges(corners));
   });
-  return { front: front.join(''), roofs: roofs.map((r) => r.join('')), ridge: ridge.join(''), lit: lit.join(''), foot: foot.join('') };
+  return { front: front.join(''), roofs: roofs.map((r) => r.join('')), ridge: ridge.join(''), lit: lit.join(''), foot: foot.join(''), shade: shade.join('') };
 })();
+
+/** a tiny seeded rng for the drawing (never the game's) */
+function rng(seed: number) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+/** the castle hill in hachures, as the 1870s drew relief: short strokes down the slope, ring by ring, broken and
+ *  a little uneven; heavier on the steep middle flanks and on the shaded south-east side, none on the flat top */
+const HILL = { cx: 54, cy: 56, rx: 40, ry: 36 };
+const HACHURES = (() => {
+  const r = rng(1874), out: string[][] = [[], [], []];
+  const rings = 9;
+  for (let i = 1; i < rings; i++) {
+    const t0 = 0.16 + (i - 1) * (0.84 / (rings - 1)), t1 = t0 + 0.84 / (rings - 1) * 0.82;
+    const n = Math.round(30 + t0 * 120);
+    for (let j = 0; j < n; j++) {
+      const a = ((j + r() * 0.6) / n) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      const a0 = t0 + r() * 0.02, a1 = t1 - r() * 0.03;
+      const p0 = [HILL.cx + ca * HILL.rx * a0, HILL.cy + sa * HILL.ry * a0], p1 = [HILL.cx + ca * HILL.rx * a1, HILL.cy + sa * HILL.ry * a1];
+      const steep = i >= 2 && i <= 5, dark = ca + sa > 0.2;
+      out[steep && dark ? 0 : steep || dark ? 1 : 2].push(`M${f(p0[0])} ${f(p0[1])}L${f(p1[0])} ${f(p1[1])}`);
+    }
+  }
+  return out.map((o) => o.join(''));
+})();
+/** waterlines: rules that follow the shore outwards, closer near it and spreading out to sea */
+const WATERLINES = [0.7, 1.5, 2.4, 3.5, 4.8, 6.3, 8, 10, 12.4, 15.2, 18.6, 22.6];
 const SEA = `M${G.COAST.map((p) => p.join(' ')).join(' L')} L${W + 4} ${H + 4} L${W + 4} -4 Z`;
 const COASTLINE = `M${G.COAST.map((p) => p.join(' ')).join(' L')}`;
 
@@ -100,7 +136,11 @@ function PlanArtInner({ look }: { look: PlanLook }) {
   const engraved: Record<string, string> = { hill: '#DCD6B2', old: '#E6D7B6', market: '#E6D7B6', podil: '#E3D4B2', port: '#DED6BE', zar: '#E3D4B2', station: '#DED6BE', univ: '#E0D9B8', sloboda: '#DAD2BC' };
   const tint: Record<string, string> = { hill: '#D9DCC0', old: '#ECDDC2', market: '#EFDCC4', podil: '#E7DCC6', port: '#D5D7D0', zar: '#E7DCC6', station: '#DADAD2', univ: '#DFE2CF', sloboda: '#D2CECA' };
   const works = new Set(['port', 'station', 'sloboda']);
-  const water = survey ? '#C3D5DB' : '#CFD8D2', waterInk = survey ? '#2F4D5E' : '#3E5A70';
+  const paved = new Set(['old', 'market', 'port', 'station', 'sloboda']);
+  // the suburbs are not paved: trodden earth and grass between the cottages
+  const earth = new Set(['podil', 'zar']);
+  const band: Record<string, string> = { hill: '#8FA36A', old: '#C9867A', market: '#D6A85E', podil: '#9AA7C2', port: '#7FA3A8', zar: '#B79AC0', station: '#A8A07A', univ: '#86A88E', sloboda: '#A8988A' };
+  const water = survey ? '#C3D5DB' : '#C6D7DE', waterInk = survey ? '#2F4D5E' : '#3E5A70';
   const cols = 'АБВГДЕЖ'.split(''), step = 50;
   return (
     <>
@@ -116,6 +156,19 @@ function PlanArtInner({ look }: { look: PlanLook }) {
         <filter id="pa-paper"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="3" seed="4" result="n" /><feColorMatrix in="n" type="matrix" values="0 0 0 0 .35  0 0 0 0 .25  0 0 0 0 .1  0 0 0 .13 0" /></filter>
         <radialGradient id="pa-stain" cx=".5" cy=".5" r=".5"><stop offset=".78" stopColor="#8A6A30" stopOpacity="0" /><stop offset=".9" stopColor="#8A6A30" stopOpacity=".3" /><stop offset="1" stopColor="#8A6A30" stopOpacity="0" /></radialGradient>
         <clipPath id="pa-sea"><path d={SEA} /></clipPath>
+        <pattern id="pa-carm" width=".7" height=".7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 .35 H.7" stroke="#7E3A2C" strokeWidth=".12" strokeOpacity=".55" /></pattern>
+        {/* a garden tree as the engravers drew it: a little crown, darker on its south-east side, with its shadow */}
+        <pattern id="pa-tree" width="2" height="1.8" patternUnits="userSpaceOnUse"><g>
+          <ellipse cx="1.15" cy="1.05" rx=".55" ry=".35" fill="#3E4A28" fillOpacity=".25" />
+          <circle cx=".9" cy=".8" r=".55" fill="#A7B07C" stroke="#3E5A2C" strokeWidth=".09" />
+          <path d="M1.35 .55 A.55 .55 0 0 1 .7 1.3" fill="none" stroke="#3E5A2C" strokeWidth=".2" strokeOpacity=".7" />
+        </g></pattern>
+        {/* windows: two storeys of small dark panes with a lit sill; roof tiles: fine courses */}
+        <clipPath id="pa-land"><path d={`M-30 -50 H330 V420 H-30 Z ${SEA}`} clipRule="evenodd" /></clipPath>
+        {/* watercolour: a slow mottle of the wash, warm here, cooler there, as a hand-tinted sheet dries unevenly */}
+        <filter id="pa-wash" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="7" /><feColorMatrix type="matrix" values="0 0 0 0 .45  0 0 0 0 .3  0 0 0 0 .12  0 0 0 1.1 -.42" /></filter>
+        <radialGradient id="pa-hill" cx=".4" cy=".38" r=".62"><stop offset="0" stopColor="#FFF8E2" stopOpacity=".45" /><stop offset=".45" stopColor="#FFF8E2" stopOpacity="0" /><stop offset=".8" stopColor="#4A3418" stopOpacity=".16" /><stop offset="1" stopColor="#4A3418" stopOpacity="0" /></radialGradient>
+        {(Object.keys(G.DISTRICTS) as G.District[]).map((k) => <clipPath key={k} id={'pa-d-' + k}><path d={polyD(G.DISTRICTS[k].poly)} /></clipPath>)}
       </defs>
       <rect x={SHEET.x} y={SHEET.y} width={SHEET.w} height={SHEET.h} fill={paper} />
       <rect x={SHEET.x} y={SHEET.y} width={SHEET.w} height={SHEET.h} filter="url(#pa-paper)" opacity={survey ? 0.5 : 1} />
@@ -123,53 +176,70 @@ function PlanArtInner({ look }: { look: PlanLook }) {
       {/* districts: an engraved wash, or a flat survey tint with hatching for the works */}
       {(Object.keys(G.DISTRICTS) as G.District[]).map((k) => (
         <g key={k}>
-          <path d={polyD(G.DISTRICTS[k].poly)} fill={survey ? tint[k] : engraved[k]} fillOpacity={survey ? 1 : 0.75} stroke={survey ? ink : '#7A6A48'} strokeWidth={survey ? 0.3 : 0.25} strokeDasharray={survey ? '2 .6 .4 .6' : '.6 .5'} />
+          {survey ? <path d={polyD(G.DISTRICTS[k].poly)} fill={tint[k]} stroke={ink} strokeWidth={0.3} strokeDasharray="2 .6 .4 .6" /> : <>
+            {/* hand tint: a band of colour laid inside each district's boundary, the boundary itself dot-and-dash */}
+            <path d={polyD(G.DISTRICTS[k].poly)} fill={paved.has(k) ? '#D6C7A2' : earth.has(k) ? '#CFCB9C' : engraved[k]} fillOpacity={paved.has(k) || earth.has(k) ? 0.7 : 0.35} />
+            <path d={polyD(G.DISTRICTS[k].poly)} fill="none" stroke={band[k]} strokeOpacity=".5" strokeWidth="5" clipPath={`url(#pa-d-${k})`} />
+            <path d={polyD(G.DISTRICTS[k].poly)} fill="none" stroke="#5A4A30" strokeWidth=".22" strokeDasharray="1.6 .5 .3 .5" />
+          </>}
           {survey && works.has(k) && <path d={polyD(G.DISTRICTS[k].poly)} fill="url(#pa-ind)" />}
         </g>
       ))}
 
       {/* the sea and the bay; the shore shaded in long engraved strokes, or a flat ruled survey sea */}
       <path d={SEA} fill={water} />
-      <path d={SEA} fill={survey ? 'url(#pa-wl)' : 'url(#pa-water)'} />
-      {!survey && <g clipPath="url(#pa-sea)"><path d={COASTLINE} fill="none" stroke={waterInk} strokeWidth="7" strokeOpacity=".12" /><path d={COASTLINE} fill="none" stroke={waterInk} strokeWidth="3" strokeOpacity=".16" /></g>}
+      {survey && <path d={SEA} fill="url(#pa-wl)" />}
+      {!survey && <g clipPath="url(#pa-sea)">
+        {/* a deeper wash along the shore, then the waterlines: each ring is an ink stroke covered by a slightly
+            narrower stroke of water, widest first, so one fine rule stays at every distance from the coast */}
+        <path d={COASTLINE} fill="none" stroke={waterInk} strokeWidth="9" strokeOpacity=".1" strokeLinejoin="round" />
+        {WATERLINES.slice().reverse().map((o, i) => <g key={o}>
+          <path d={COASTLINE} fill="none" stroke={waterInk} strokeOpacity={0.35 + (i / WATERLINES.length) * 0.5} strokeWidth={o * 2} strokeLinejoin="round" />
+          <path d={COASTLINE} fill="none" stroke={water} strokeWidth={o * 2 - 0.26} strokeLinejoin="round" />
+        </g>)}
+      </g>}
+      {!survey && <g clipPath="url(#pa-land)">
+        {/* the stone embankment: a band of dressed stone along the water, its edge in shade */}
+        <path d={COASTLINE} fill="none" stroke="#5A4A34" strokeWidth="3.4" strokeOpacity=".55" strokeLinejoin="round" />
+        <path d={COASTLINE} fill="none" stroke="#D9CDB0" strokeWidth="2.9" strokeLinejoin="round" />
+        <path d={COASTLINE} fill="none" stroke="#8A7A5C" strokeWidth="2.9" strokeDasharray=".1 .9" strokeLinejoin="round" />
+      </g>}
       <path d={COASTLINE} fill="none" stroke={waterInk} strokeWidth={survey ? 0.45 : 0.55} />
       {/* the lighthouse island */}
+      {!survey && [5.5, 3.8, 2.4, 1.2].map((o, i) => <ellipse key={o} cx={G.ISLAND[0]} cy={G.ISLAND[1] + 1} rx={9 + o} ry={5 + o * 0.7} fill="none" stroke={waterInk} strokeWidth=".13" strokeOpacity={0.35 + i * 0.15} />)}
       <ellipse cx={G.ISLAND[0]} cy={G.ISLAND[1] + 1} rx="9" ry="5" fill={survey ? '#D8D0BC' : '#D9C79B'} stroke={waterInk} strokeWidth=".4" />
       {!survey && <ellipse cx={G.ISLAND[0]} cy={G.ISLAND[1] + 1} rx="9" ry="5" fill="url(#pa-hatch)" />}
 
       {/* the river and the stone bridge */}
+      {!survey && <><path d={G.RIVER} fill="none" stroke="#5A4A34" strokeWidth="8.2" strokeOpacity=".55" /><path d={G.RIVER} fill="none" stroke="#D9CDB0" strokeWidth="7.6" /></>}
       <path d={G.RIVER} fill="none" stroke={waterInk} strokeWidth="6.4" opacity={survey ? 0.9 : 0.35} />
       <path d={G.RIVER} fill="none" stroke={water} strokeWidth="5.4" />
-      <path d={G.RIVER} fill="none" stroke={survey ? 'url(#pa-wl)' : 'url(#pa-water)'} strokeWidth="5.4" />
+      {survey ? <path d={G.RIVER} fill="none" stroke="url(#pa-wl)" strokeWidth="5.4" /> : [4.2, 2.6, 1.2].map((w, i) => <g key={w}>
+        <path d={G.RIVER} fill="none" stroke={waterInk} strokeOpacity={0.55 - i * 0.12} strokeWidth={w} />
+        <path d={G.RIVER} fill="none" stroke={water} strokeWidth={w - 0.26} />
+      </g>)}
       <g transform={`translate(${G.BRIDGE[0]} ${G.BRIDGE[1]}) rotate(-38)`}>
         <rect x="-2.2" y="-5" width="4.4" height="10" fill={survey ? '#2A2A2A' : '#CDBD90'} stroke={ink} strokeWidth=".35" />
         {!survey && [-3, 0, 3].map((y) => <path key={y} d={`M-2.2 ${y} h4.4`} stroke={ink} strokeWidth=".2" />)}
       </g>
 
       {/* piers and the quay */}
-      {PIERS.map(([x, y, w, h], i) => <rect key={i} x={x} y={y} width={w} height={h} fill={survey ? '#B9B5AA' : '#8C7A54'} stroke={ink} strokeWidth=".2" />)}
+      {PIERS.map(([x, y, w, h], i) => <rect key={i} x={x} y={y} width={w} height={h} fill={survey ? '#B9B5AA' : '#CDBD92'} stroke={ink} strokeWidth={survey ? 0.2 : 0.3} />)}
       {(look.steam ? ANCHOR.map(([x, y, s, fl], i) => <g key={i}>{STEAMER(x, y, s, ink, fl)}</g>) : ANCHOR.map(([x, y, s, fl], i) => <g key={i}>{SHIP(x, y, s, fl)}</g>))}
       {look.war && <g opacity=".85">{/* a steamer sunk at its berth */}<path d="M226 196 V190 M229 196 V191.5" stroke={ink} strokeWidth=".35" /><rect x="227" y="192.5" width="1.4" height="3.5" fill="#3A3430" /></g>}
 
       {/* the green ring where the old walls were; the castle hill */}
-      <path d={oldRing} fill="none" stroke="#9DB07A" strokeOpacity={survey ? 0.3 : 0.5} strokeWidth="3" strokeLinejoin="round" />
-      <path d={oldRing} fill="none" stroke="#4A6A38" strokeWidth="1.1" strokeLinejoin="round" strokeLinecap="round" strokeDasharray=".05 1.35" />
-      {[0, 1, 2, 3, 4].map((i) => <ellipse key={i} cx="54" cy="56" rx={40 - i * 7.4} ry={36 - i * 6.6} fill="none" stroke={survey ? '#6A6A5A' : '#7A6A48'} strokeWidth=".22" strokeOpacity=".7" />)}
-      {[[40, 205, 6, 5], [80, 30, 7, 5], [92, 56, 5, 4], [UNIV.x, UNIV.y - 0.6, 15, 6]].map(([x, y, rx, ry], i) => <ellipse key={i} cx={x} cy={y} rx={rx} ry={ry} fill="url(#pa-park)" stroke="#4A6A38" strokeWidth=".2" opacity={survey ? 0.7 : 1} />)}
+      <path d={oldRing} fill="none" stroke="#9DB07A" strokeOpacity={survey ? 0.3 : 0.45} strokeWidth="3" strokeLinejoin="round" />
+      {survey && <path d={oldRing} fill="none" stroke="#4A6A38" strokeWidth="1.1" strokeLinejoin="round" strokeLinecap="round" strokeDasharray=".05 1.35" />}
+      {survey ? [0, 1, 2, 3, 4].map((i) => <ellipse key={i} cx={HILL.cx} cy={HILL.cy} rx={HILL.rx - i * 7.4} ry={HILL.ry - i * 6.6} fill="none" stroke="#6A6A5A" strokeWidth=".22" strokeOpacity=".7" />)
+        : <g clipPath="url(#pa-d-hill)" strokeLinecap="round"><ellipse cx={HILL.cx + 3} cy={HILL.cy + 3} rx={HILL.rx + 8} ry={HILL.ry + 8} fill="url(#pa-hill)" />{HACHURES.map((d, i) => <path key={i} d={d} stroke="#4E3A20" strokeWidth={[0.42, 0.28, 0.16][i]} strokeOpacity={[0.85, 0.7, 0.5][i]} />)}</g>}
+      {[[40, 205, 6, 5], [80, 30, 7, 5], [92, 56, 5, 4], [UNIV.x, UNIV.y - 0.6, 15, 6]].map(([x, y, rx, ry], i) => <ellipse key={i} cx={x} cy={y} rx={rx} ry={ry} fill={survey ? 'url(#pa-park)' : '#B9BE8A'} fillOpacity={survey ? 1 : 0.6} stroke="#4A6A38" strokeWidth={survey ? 0.2 : 0} opacity={survey ? 0.7 : 1} />)}
 
       {/* the houses */}
       {survey ? (
         <path d={HOUSES.foot} fill="#D9C9A6" stroke="#2A2A2A" strokeWidth=".12" strokeOpacity=".7" />
       ) : (
-        <>
-          <path d={HOUSES.front} fill="#C8B48C" />
-          <path d={HOUSES.front} fill="url(#pa-win)" />
-          <path d={HOUSES.front} fill="none" stroke="#7A6848" strokeWidth=".1" />
-          {['#CDB592', '#C3AC8C', '#BEB6A2'].map((c, i) => <path key={i} d={HOUSES.roofs[i]} fill={c} stroke="#8A7854" strokeWidth=".12" strokeLinejoin="round" />)}
-          <path d={HOUSES.lit} fill="#FFF8E4" fillOpacity=".3" />
-          {HOUSES.roofs.map((d, i) => <path key={'h' + i} d={d} fill="url(#pa-hatch)" />)}
-          <path d={HOUSES.ridge} fill="none" stroke="#7A6848" strokeWidth=".12" strokeOpacity=".9" />
-        </>
+        null
       )}
 
       {/* rails: the station to the harbour and the works */}
@@ -178,6 +248,35 @@ function PlanArtInner({ look }: { look: PlanLook }) {
       {G.ROADS.map((d, i) => <g key={i}><path d={d} fill="none" stroke={survey ? ink : '#5A4A30'} strokeWidth={survey ? 1.9 : 1.7} strokeLinejoin="round" opacity={survey ? 0.85 : 0.65} /><path d={d} fill="none" stroke={survey ? '#F7F3E8' : ROAD} strokeWidth="1.2" strokeLinejoin="round" /></g>)}
       {/* squares */}
       {SQUARES.map(([x, y, rx, ry], i) => <g key={i}><ellipse cx={x} cy={y} rx={rx} ry={ry} fill={survey ? '#F7F3E8' : ROAD} stroke={survey ? ink : '#5A4A30'} strokeWidth=".3" />{!survey && <ellipse cx={x} cy={y} rx={rx} ry={ry} fill="url(#pa-cobble)" />}</g>)}
+
+      {/* Era I: the city itself, drawn as an artist's bird's-eye view — shadows on the streets, then house by house
+          and tree by tree from the back of the sheet to the front (planCity.ts) */}
+      {!survey && <g style={{ pointerEvents: 'none' }}>
+        <path d={CITY.shadows} fill="#2A1C10" fillOpacity=".2" />
+        {CITY.bands.map((b, i) => <g key={i}>
+          {b.walls.map((d, k) => d && <path key={'w' + k} d={d} fill={WALLS[k]} />)}
+          {/* the life of a wall: window rows (a dash per window, a row per storey), shop fronts, eave and plinth shadow */}
+          {b.eave && <path d={b.eave} fill="none" stroke="#2A1A0E" strokeWidth=".1" strokeOpacity=".4" />}
+          {b.win && <path d={b.win} fill="none" stroke="#2C2A2C" strokeWidth=".22" strokeDasharray=".15 .2" strokeOpacity=".7" />}
+          {b.shop && <><path d={b.shop} fill="none" stroke="#3A2A1E" strokeWidth=".26" strokeOpacity=".8" /><path d={b.shop} fill="none" stroke="#C9B48A" strokeWidth=".26" strokeDasharray=".05 .38" strokeOpacity=".8" /></>}
+          {b.awnR && <><path d={b.awnR} fill="none" stroke="#F1E6CC" strokeWidth=".2" /><path d={b.awnR} fill="none" stroke="#A8382A" strokeWidth=".2" strokeDasharray=".07 .07" /></>}
+          {b.awnG && <><path d={b.awnG} fill="none" stroke="#F1E6CC" strokeWidth=".2" /><path d={b.awnG} fill="none" stroke="#3E6A48" strokeWidth=".2" strokeDasharray=".07 .07" /></>}
+          {b.roofs.map((d, k) => d && <path key={'r' + k} d={d} fill={ROOFS[k]} />)}
+          {b.aged && <path d={b.aged} fill="#4A3020" fillOpacity=".16" />}
+          {b.fresh && <path d={b.fresh} fill="#FFD9B0" fillOpacity=".2" />}
+          {b.course && <path d={b.course} fill="none" stroke="#2A140A" strokeWidth=".05" strokeOpacity=".35" />}
+          {b.dorm && <><path d={b.dorm} fill="none" stroke="#E8E0CC" strokeWidth=".24" strokeDasharray=".2 .26" /><path d={b.dorm} fill="none" stroke="#2C2A2C" strokeWidth=".14" strokeDasharray=".2 .26" strokeOpacity=".8" /></>}
+          {b.front.map((d, k) => d && <path key={'f' + k} d={d} fill={WALLS[k]} />)}
+          {b.light && <path d={b.light} fill="#FFF4D8" fillOpacity=".28" />}
+          {b.dark && <path d={b.dark} fill="#2A1608" fillOpacity=".2" />}
+          {b.deep && <path d={b.deep} fill="#20120A" fillOpacity=".42" />}
+          {b.smoke && <path d={b.smoke} fill="none" stroke="#F4EFE4" strokeWidth=".3" strokeOpacity=".55" strokeLinecap="round" />}
+          {b.line && <path d={b.line} fill="none" stroke="#3A2414" strokeWidth=".09" strokeOpacity=".75" strokeLinejoin="round" />}
+          {b.crown && <><path d={b.crown} fill="#56683A" stroke="#2E3A1C" strokeWidth=".08" /><path d={b.crownLit} fill="#7E8E52" /><path d={b.crownHi} fill="#A9B47A" fillOpacity=".8" /></>}
+        </g>)}
+      </g>}
+
+      {!survey && <rect x={SHEET.x} y={SHEET.y} width={SHEET.w} height={SHEET.h} filter="url(#pa-wash)" opacity=".5" style={{ pointerEvents: 'none' }} />}
 
       {/* the civil war on the plan: barricades in red pencil at the bridge, the station and the harbour gate,
           burnt blocks hatched over in charcoal */}
@@ -204,17 +303,35 @@ function PlanArtInner({ look }: { look: PlanLook }) {
       <Lbl x={278} y={326} t="Заводська пристань" size={2} rot={90} />
 
       {/* compass, scale, cartouche */}
-      <g transform={`translate(${W - 12} ${H - 12})`}><circle r="5" fill="none" stroke={ink} strokeWidth=".3" /><path d="M0 -4.8 L1.1 0 L0 4.8 L-1.1 0 Z" fill={ink} /><path d="M-4.8 0 L0 -1.1 L4.8 0 L0 1.1 Z" fill="none" stroke={ink} strokeWidth=".25" /><text y="-6.2" textAnchor="middle" style={grow(2)} fontFamily={look.font} fill={ink}>{survey ? 'Пн' : 'Пн.'}</text></g>
+      {survey ? <g transform={`translate(${W - 12} ${H - 12})`}><circle r="5" fill="none" stroke={ink} strokeWidth=".3" /><path d="M0 -4.8 L1.1 0 L0 4.8 L-1.1 0 Z" fill={ink} /><path d="M-4.8 0 L0 -1.1 L4.8 0 L0 1.1 Z" fill="none" stroke={ink} strokeWidth=".25" /><text y="-6.2" textAnchor="middle" style={grow(2)} fontFamily={look.font} fill={ink}>Пн</text></g>
+        : <g transform={`translate(${W - 14} ${H - 16})`}>
+          {/* the compass rose: two rings with a degree scale, eight points split light and dark, a lily for the north */}
+          <circle r="8.4" fill={paper} fillOpacity=".7" stroke={ink} strokeWidth=".3" /><circle r="7.4" fill="none" stroke={ink} strokeWidth=".15" />
+          <circle r="7.9" fill="none" stroke={ink} strokeWidth="1" strokeDasharray=".12 .7" />
+          {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => { const L = a % 90 ? 4.6 : 7.2; return <g key={a} transform={`rotate(${a})`}><path d={`M0 ${-L} L${L * 0.16} 0 L0 0 Z`} fill={ink} /><path d={`M0 ${-L} L${-L * 0.16} 0 L0 0 Z`} fill={paper} stroke={ink} strokeWidth=".15" /></g>; })}
+          <path d="M0 -9.2 C-.9 -10.2 -.9 -11.2 0 -12 C.9 -11.2 .9 -10.2 0 -9.2 Z M-1.4 -10.2 C-1 -10.6 -.5 -10.4 0 -9.6 C.5 -10.4 1 -10.6 1.4 -10.2" fill={ink} stroke={ink} strokeWidth=".12" />
+          <circle r=".6" fill={paper} stroke={ink} strokeWidth=".15" />
+        </g>}
       <g transform={`translate(12 ${H - 2})`}><path d="M0 0 H22 M0 -1 V1 M11 -.8 V.8 M22 -1 V1" stroke={ink} strokeWidth=".35" /><rect x="0" y="-.5" width="11" height="1" fill={ink} /><text x="11" y="3.4" textAnchor="middle" style={grow(2)} fontFamily={look.font} fill={ink}>{survey ? '500 м' : '500 сажнів'}</text></g>
-      <g transform={`translate(${W - 40} 4)`}>
+      {survey ? <g transform={`translate(${W - 40} 4)`}>
         <rect width="38" height="10" fill={paper} fillOpacity=".85" stroke={ink} strokeWidth=".3" /><rect x=".7" y=".7" width="36.6" height="8.6" fill="none" stroke={ink} strokeWidth=".15" />
-        <text x="19" y="5" textAnchor="middle" fontSize={survey ? 3 : 3.2} fontFamily={look.caps ? look.font : 'Ruslan Display, serif'} fontWeight={look.caps ? 700 : 400} letterSpacing={survey ? 0.4 : 0} fill={ink}>{look.title}</text>
-        <text x="19" y="8" textAnchor="middle" fontSize={look.sub.length > 18 ? 1.4 : 1.8} fontFamily={look.font} fontStyle={look.caps ? 'normal' : 'italic'} fill={ink}>{look.sub}</text>
-      </g>
+        <text x="19" y="5" textAnchor="middle" fontSize={3} fontFamily={look.font} fontWeight={700} letterSpacing={0.4} fill={ink}>{look.title}</text>
+        <text x="19" y="8" textAnchor="middle" fontSize={look.sub.length > 18 ? 1.4 : 1.8} fontFamily={look.font} fill={ink}>{look.sub}</text>
+      </g> : <g transform={`translate(${W - 46} 3)`}>
+        {/* the cartouche: a framed title on the open sea, a thick-and-thin rule, the corners stopped with rosettes */}
+        <rect width="44" height="15" fill={paper} stroke={ink} strokeWidth=".45" /><rect x="1" y="1" width="42" height="13" fill="none" stroke={ink} strokeWidth=".15" />
+        {[[1, 1], [43, 1], [1, 14], [43, 14]].map(([x, y], i) => <g key={i} transform={`translate(${x} ${y})`}><circle r=".9" fill={paper} stroke={ink} strokeWidth=".18" /><circle r=".3" fill={ink} /></g>)}
+        <text x="22" y="6.6" textAnchor="middle" fontSize={4} fontFamily="Ruslan Display, serif" letterSpacing=".3" fill={ink}>{look.title}</text>
+        <path d="M9 8.4 H19 M25 8.4 H35" stroke={ink} strokeWidth=".18" /><path d="M22 7.6 L22.8 8.4 L22 9.2 L21.2 8.4 Z" fill={ink} />
+        <text x="22" y="12" textAnchor="middle" fontSize={2.3} fontFamily={look.font} fontStyle="italic" fill={ink} className="pl-minor">{look.sub}</text>
+      </g>}
 
       {/* the neat line: a double rule round the plan, the sheet's blank margin outside it */}
       <rect x="-4" y="-4" width={W + 8} height={H + 8} fill="none" stroke={ink} strokeWidth=".55" />
+      {/* Era I: a graduated border, black and blank in turn, as on the surveyed plans; then a thin outer rule */}
+      {!survey && <rect x="-4.9" y="-4.9" width={W + 9.8} height={H + 9.8} fill="none" stroke={ink} strokeWidth="1.1" strokeDasharray="10 10" />}
       <rect x="-5.6" y="-5.6" width={W + 11.2} height={H + 11.2} fill="none" stroke={ink} strokeWidth=".2" />
+      {!survey && <rect x="-7.2" y="-7.2" width={W + 14.4} height={H + 14.4} fill="none" stroke={ink} strokeWidth=".45" />}
       {/* the folds the sheet came in, a coffee ring, aged edges */}
       <circle cx="44" cy="120" r="7" fill="url(#pa-stain)" opacity={survey ? 0.5 : 1} /><circle cx="210" cy="330" r="6" fill="url(#pa-stain)" opacity={survey ? 0.5 : 1} />
       {[W / 3, (2 * W) / 3].map((x) => <g key={x}><path d={`M${x} ${SHEET.y} V${SHEET.y + SHEET.h}`} stroke="#3A2A10" strokeOpacity=".2" strokeWidth=".18" /><path d={`M${x + 0.4} ${SHEET.y} V${SHEET.y + SHEET.h}`} stroke="#FFF6DC" strokeOpacity=".45" strokeWidth=".35" /></g>)}
