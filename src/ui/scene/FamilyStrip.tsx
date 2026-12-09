@@ -5,6 +5,7 @@ import * as G from '../../engine';
 import type { GameState, Kin } from '../../engine';
 import { HAND, SERIF } from './parts';
 import { kinPortrait } from '../people';
+import { fz } from '../typeScale';
 
 const ring = (k: Kin) => (k.l <= 30 ? '#E8603F' : k.l <= 50 ? '#D9A441' : '#66BC8E');
 
@@ -22,8 +23,8 @@ function Cameo({ k, sib, era }: { k: Kin; sib?: boolean; era: number }) {
         </span>
       </span>
       <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1, minWidth: 0 }}>
-        <span style={{ fontFamily: HAND, fontSize: 14, color: '#F2DFA8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 58 }}>{k.first}</span>
-        <span style={{ fontSize: 10, color: 'rgba(242,223,168,0.6)', whiteSpace: 'nowrap' }}>{sib ? (k.g === 'f' ? 'сестра' : 'брат') : k.age + ' р.'}</span>
+        <span style={{ fontFamily: HAND, fontSize: fz(14), color: '#F2DFA8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 58 }}>{k.first}</span>
+        <span style={{ fontSize: fz(10), color: 'rgba(242,223,168,0.6)', whiteSpace: 'nowrap' }}>{sib ? (k.g === 'f' ? 'сестра' : 'брат') : k.age + ' р.'}</span>
       </span>
     </span>
   );
@@ -45,8 +46,8 @@ function MapRoll({ s, onMap }: { s: GameState; onMap: () => void }) {
         <path d="M5 6 L24 16" stroke="#A88E5E" strokeWidth=".8" />
         <circle cx="17" cy="8" r="2.6" fill="#C93A26" stroke="#5A1008" strokeWidth=".7" /><circle cx="16.3" cy="7.3" r=".8" fill="#FFD9C8" />
       </svg>
-      <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1.2, color: '#F2DFA8', lineHeight: 1, marginTop: 1 }}>КАРТА</span>
-      {fresh && <span style={{ position: 'absolute', top: -6, right: -4, padding: '0 4px', fontSize: 10, fontWeight: 700, color: '#F6EEDA', background: '#9A2418', borderRadius: 7, border: '1px solid #1A0C05' }}>ходи</span>}
+      <span style={{ fontSize: fz(10), fontWeight: 700, letterSpacing: 1.2, color: '#F2DFA8', lineHeight: 1, marginTop: 1 }}>КАРТА</span>
+      {fresh && <span style={{ position: 'absolute', top: -6, right: -4, padding: '0 4px', fontSize: fz(10), fontWeight: 700, color: '#F6EEDA', background: '#9A2418', borderRadius: 7, border: '1px solid #1A0C05' }}>ходи</span>}
     </button>
   );
 }
@@ -70,8 +71,8 @@ function FamilyRail({ s, onOpen }: { s: GameState; onOpen: () => void }) {
         background: 'linear-gradient(180deg, #5A2E1A, #3A1C0E)', border: '1px solid #1A0C05', borderRadius: 4,
         boxShadow: 'inset 0 1px 0 rgba(255,210,160,0.2), inset 0 0 0 2px rgba(176,141,60,0.35), 0 3px 5px rgba(0,0,0,0.5)' }}>
       <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, padding: '2px 8px', background: 'linear-gradient(180deg, #E2C374, #9A7630)', borderRadius: 2, boxShadow: '0 1px 2px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,240,200,0.6)', flexShrink: 0 }}>
-        <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1.4, color: '#2A1C08' }}>РОДИНА</span>
-        <span style={{ fontSize: 10, color: '#3A2A10', whiteSpace: 'nowrap' }}>{s.surname}</span>
+        <span style={{ fontSize: fz(10), fontWeight: 700, letterSpacing: 1.4, color: '#2A1C08' }}>РОДИНА</span>
+        <span style={{ fontSize: fz(10), color: '#3A2A10', whiteSpace: 'nowrap' }}>{s.surname}</span>
       </span>
       <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden' }}>
         {kids.map((k) => <Cameo key={k.id} k={k} era={s.era} />)}
@@ -79,10 +80,10 @@ function FamilyRail({ s, onOpen }: { s: GameState; onOpen: () => void }) {
         {Array.from({ length: kids.length + sibs.length ? Math.min(empty, 1) : empty || 1 }, (_, i) => (
           <span key={'e' + i} style={{ width: 22, height: 27, borderRadius: '50%', border: '1.5px dashed rgba(242,223,168,0.35)', flexShrink: 0 }} />
         ))}
-        {!kids.length && !sibs.length && <span style={{ fontSize: 10, fontStyle: 'italic', color: 'rgba(242,223,168,0.6)' }}>дітей поки немає</span>}
+        {!kids.length && !sibs.length && <span style={{ fontSize: fz(10), fontStyle: 'italic', color: 'rgba(242,223,168,0.6)' }}>дітей поки немає</span>}
       </span>
-      {warn && <span style={{ fontSize: 10, fontWeight: 700, color: '#F08A6E', letterSpacing: 0.5 }}>ОБРАЗА</span>}
-      <span style={{ color: '#D9B870', fontSize: 14 }}>›</span>
+      {warn && <span style={{ fontSize: fz(10), fontWeight: 700, color: '#F08A6E', letterSpacing: 0.5 }}>ОБРАЗА</span>}
+      <span style={{ color: '#D9B870', fontSize: fz(14) }}>›</span>
     </button>
   );
 }

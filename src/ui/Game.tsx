@@ -1,5 +1,5 @@
 // The game: engine state + UI state → view-model → era template.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import * as G from '../engine';
 import type { GameState } from '../engine';
 import { DcView, type DcNode } from './dc/DcView';
@@ -35,6 +35,7 @@ import v4 from '../data/views/era4.json';
 import v5 from '../data/views/era5.json';
 import v6 from '../data/views/era6.json';
 import v7 from '../data/views/era7.json';
+import { fz, textVars, loadTextSize, saveTextSize, type TextSize } from './typeScale';
 
 interface EraView { fonts: string[]; css: string; root: DcNode }
 const VIEWS = [v1, v2, v3, v4, v5, v6, v7] as unknown as EraView[];
@@ -321,6 +322,8 @@ export function Game() {
   const [pano, setPano] = useState<PanoKind | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [textSize, setTextSizeRaw] = useState<TextSize>(loadTextSize);
+  const setTextSize = (id: TextSize) => { setTextSizeRaw(id); saveTextSize(id); };
   const prevScreen = useRef<string | null>(null);
   useEffect(() => {
     if (mode !== 'play') { prevScreen.current = null; return; }
@@ -347,7 +350,7 @@ export function Game() {
     };
     // the closed paper above the next one, in every era (a carbon copy, a fax, a sent mail, a chat bubble…)
     // zoning: the slip belongs to the free leather above a paper document, never on a letter, a call or a chat
-    v.slots = { ...(v.slots || {}), stamp: v.hasStamp && s.lastDec && !v.isDialog ? <StampSlip era={s.era} no={s.doc} answer={s.lastDec.t} word={v.stampT} S={v.S} k={v.docKey} /> : null };
+    v.slots = { ...(v.slots || {}), stamp: v.hasStamp && s.lastDec && !v.isDialog ? <StampSlip era={s.era} no={v.paperNo} answer={s.lastDec.t} word={v.stampT} S={v.S} k={v.docKey} lift={v.L && v.L.folder ? 16 : 0} /> : null };
     return v;
   }, [s, ui, run, setUi, scenes, pano]);
   useEffect(() => { if (!MAP_SCREENS.has(s.screen)) setMapOpen(false); }, [s.screen]);
@@ -356,7 +359,7 @@ export function Game() {
     // the frame keeps its 390×844 layout box and is only scaled visually, so it overflows the screen: `clip` (and the
     // reset on scroll for older browsers) stops focus or a scrollTo from ever scrolling the stage and shifting the game up
     <div onScroll={(e) => { e.currentTarget.scrollTop = 0; e.currentTarget.scrollLeft = 0; }} style={{ position: 'fixed', inset: 0, background: '#0b0a08', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'clip' }}>
-      <div className={'era-' + (mode === 'menu' || s.screen === 'form' ? 1 : s.era) + ' skin-' + skinOf(s)} style={{ position: 'relative', width: W, height: H, transform: `scale(${k})`, transformOrigin: 'center', flexShrink: 0 }}>
+      <div className={'era-' + (mode === 'menu' || s.screen === 'form' ? 1 : s.era) + ' skin-' + skinOf(s)} style={{ position: 'relative', width: W, height: H, transform: `scale(${k})`, transformOrigin: 'center', flexShrink: 0, ...(textVars(textSize) as CSSProperties) }}>
         {mode === 'menu' ? (
           <MainMenu save={hasSave ? s : null} onContinue={() => setMode('play')} onNew={() => { try { localStorage.removeItem('corrupted.form.step'); } catch { /* no storage */ } setS(G.newGame(newSeed())); setUiState(freshUi()); setMode('play'); }} />
         ) : (
@@ -365,13 +368,13 @@ export function Game() {
             {scenes && s.era === 2 && s.screen === 'office' && view.isDialog && <PhoneRing k={String(view.docKey)} />}
             {/* the end of an era: the heir and the family's goal in the new era are chosen together (every era) */}
             {s.screen === 'ending' && ui.dreamFor && s.ending?.eraOver && <DreamPick s={s} heirId={ui.dreamFor} onBack={() => setUi({ dreamFor: null })} onPick={(d) => { const id = ui.dreamFor!; setUi({ dreamFor: null }); run((x) => G.pickHeir(x, id, d)); }} />}
-            {s.screen === 'form' && <button className="b3d" aria-label="Меню" onClick={() => setPaused(true)} style={{ position: 'absolute', left: 8, top: 8, zIndex: 80, padding: '4px 8px', fontSize: 12, letterSpacing: 1.5, fontWeight: 700, fontFamily: "'Old Standard TT', serif", border: '1px solid #6E531E', borderRadius: 3, background: 'linear-gradient(180deg,#3A2A1A,#241A10)', color: '#E6D9BC', cursor: 'pointer' }}>МЕНЮ</button>}
+            {s.screen === 'form' && <button className="b3d" aria-label="Меню" onClick={() => setPaused(true)} style={{ position: 'absolute', left: 8, top: 8, zIndex: 80, padding: '4px 8px', fontSize: fz(12), letterSpacing: 1.5, fontWeight: 700, fontFamily: "'Old Standard TT', serif", border: '1px solid #6E531E', borderRadius: 3, background: 'linear-gradient(180deg,#3A2A1A,#241A10)', color: '#E6D9BC', cursor: 'pointer' }}>МЕНЮ</button>}
           </>
         )}
         {mode === 'play' && scenes && s.screen !== 'form' && <WindowLight phase={phaseOf(s.screen)} />}
         {mode === 'play' && scenes && <MeterPops s={s} on={s.screen === 'office' && !ui.hudOpen} />}
         {mode === 'play' && mapOpen && s.city && <div style={{ position: 'absolute', inset: 0, zIndex: 86 }}><CityMap s={s} run={run} focus={null} onClose={() => setMapOpen(false)} /></div>}
-        {mode === 'play' && paused && <PauseFolio s={s} onClose={() => setPaused(false)} onExit={() => { setPaused(false); setMode('menu'); }} />}
+        {mode === 'play' && paused && <PauseFolio s={s} textSize={textSize} onTextSize={setTextSize} onClose={() => setPaused(false)} onExit={() => { setPaused(false); setMode('menu'); }} />}
         {mode === 'play' && pano && <Panorama key={pano + s.year} s={s} kind={pano} onDone={() => setPano(null)} />}
         <div id="overlay-root" style={{ position: 'absolute', inset: 0, zIndex: 85, pointerEvents: 'none' }} />
         <div className="room-light" />

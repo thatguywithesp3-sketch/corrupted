@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from 'react';
+import { fz } from '../typeScale';
 // The office desk is not empty: a cut-glass inkwell with a dip pen, the rubber stamp on its pad and a
 // stack of crowns sit in the lamplight above the papers. Painted in the same engraving-and-tint style as the
 // portraits and the city; each object stands on the leather with a hard contact shadow under it and a soft
@@ -41,7 +42,7 @@ export function PhoneRing({ k }: { k: string }) {
       <style>{'@keyframes pr-fade{0%{opacity:0}12%{opacity:1}75%{opacity:1}100%{opacity:0}}@keyframes pr-ring{0%,100%{transform:rotate(0)}10%{transform:rotate(-7deg) translateY(-3px)}20%{transform:rotate(6deg)}30%{transform:rotate(-5deg) translateY(-2px)}40%{transform:rotate(4deg)}50%{transform:rotate(0)}}@keyframes pr-word{0%{opacity:0;transform:translateY(6px) scale(.9)}30%{opacity:1}100%{opacity:0;transform:translateY(-18px) scale(1.05)}}@media (prefers-reduced-motion: reduce){.pr-ph,.pr-w{animation:none!important}}'}</style>
       <div style={{ position: 'relative' }}>
         <img className="pr-ph" src="art/desk/phone.png" alt="" style={{ width: 120, display: 'block', transformOrigin: '50% 90%', animation: 'pr-ring .55s ease-in-out 2', filter: 'drop-shadow(6px 10px 10px rgba(0,0,0,0.6))' }} />
-        <span className="pr-w" style={{ position: 'absolute', left: -46, top: 4, fontFamily: "'Marck Script', cursive", fontSize: 26, color: '#F3E3B8', textShadow: '0 1px 2px #000', animation: 'pr-word .55s ease-out 2' }}>дзень!</span>
+        <span className="pr-w" style={{ position: 'absolute', left: -46, top: 4, fontFamily: "'Marck Script', cursive", fontSize: fz(26), color: '#F3E3B8', textShadow: '0 1px 2px #000', animation: 'pr-word .55s ease-out 2' }}>дзень!</span>
       </div>
     </div>
   );
@@ -53,32 +54,35 @@ export function PhoneRing({ k }: { k: string }) {
  *  read in the messenger (VI), a disappearing message in a secret chat (VII). */
 type Slip = { bg: string; ink: string; sub: string; font: string; head: (no: number) => string; rot: number; radius: number; bubble?: boolean; foot?: string; edge?: string };
 const SLIP: Record<number, Slip> = {
-  1: { bg: '#EFE4C8', ink: '#2E261C', sub: '#6B5A3C', font: 'inherit', head: (no) => `Документ ${no} · закрито`, rot: -3, radius: 0 },
-  3: { bg: '#E6E4DC', ink: '#2B2E3A', sub: '#5A5E6E', font: "'PT Mono', 'Courier New', monospace", head: (no) => `Копія · справа ${no}`, rot: -2.5, radius: 0, edge: 'repeating-linear-gradient(90deg, transparent 0 5px, rgba(60,70,110,0.18) 5px 6px)' },
-  4: { bg: '#F2EEDD', ink: '#2A2A2A', sub: '#6A665A', font: "'Courier New', monospace", head: (no) => `ФАКС · вих. ${no}`, rot: -1.5, radius: 0, edge: 'linear-gradient(180deg, rgba(0,0,0,0.12), transparent 30%)' },
-  5: { bg: '#FFFFFF', ink: '#1C2A44', sub: '#5A6A86', font: 'Tahoma, Verdana, sans-serif', head: (no) => `✉ Вихідні · лист ${no}`, rot: 0, radius: 4, foot: 'Тема:' },
+  1: { bg: '#EFE4C8', ink: '#2E261C', sub: '#6B5A3C', font: 'inherit', head: (no) => `Документ ${no}`, rot: -3, radius: 0 },
+  3: { bg: '#E6E4DC', ink: '#2B2E3A', sub: '#5A5E6E', font: "'PT Mono', 'Courier New', monospace", head: (no) => `Копія · № ${no}`, rot: -2.5, radius: 0, edge: 'repeating-linear-gradient(90deg, transparent 0 5px, rgba(60,70,110,0.18) 5px 6px)' },
+  4: { bg: '#F2EEDD', ink: '#2A2A2A', sub: '#6A665A', font: "'Courier New', monospace", head: (no) => `Факс · № ${no}`, rot: -1.5, radius: 0, edge: 'linear-gradient(180deg, rgba(0,0,0,0.12), transparent 30%)' },
+  5: { bg: '#FFFFFF', ink: '#1C2A44', sub: '#5A6A86', font: 'Tahoma, Verdana, sans-serif', head: (no) => `✉ Лист ${no}`, rot: 0, radius: 4, foot: 'Тема:' },
   6: { bg: '#0A84FF', ink: '#FFFFFF', sub: 'rgba(255,255,255,0.75)', font: '-apple-system, system-ui, sans-serif', head: (no) => `Справа ${no} · закрито`, rot: 0, radius: 16, bubble: true, foot: '✓✓ прочитано' },
   7: { bg: '#1C1C1E', ink: '#F2F2F7', sub: '#8E8E93', font: '-apple-system, system-ui, sans-serif', head: (no) => `🔒 Справа ${no} · закрито`, rot: 0, radius: 16, bubble: true, foot: '⏱ зникне через 24 год' }
 };
-export function StampSlip({ era, no, answer, word, S, k, inline }: { era: number; no: number; answer: string; word: string; S: Record<string, string | boolean>; k: string; inline?: boolean }) {
+export function StampSlip({ era, no, answer, word, S, k, inline, lift = 0 }: { era: number; no: number; answer: string; word: string; S: Record<string, string | boolean>; k: string; inline?: boolean; /** height of the folder edge above the paper, which the slip has to clear */ lift?: number }) {
   const c = SLIP[era] || SLIP[1];
   const paper = !c.bubble && era <= 4;
+  // Paper and mail eras: the closed paper lies under the current one and only its head shows above it,
+  // held by the same clip and ending before the «Документ N/N» tab. Chat eras keep a bubble above the thread.
+  const tucked = !inline && !c.bubble;
   const stamp = c.bubble ? (
-    <span style={{ alignSelf: 'flex-start', padding: '1px 7px', borderRadius: 9, fontSize: 10, fontWeight: 700, whiteSpace: 'nowrap', background: era === 7 ? 'rgba(48,209,88,0.18)' : 'rgba(255,255,255,0.22)', color: era === 7 ? '#30D158' : '#FFFFFF' }}>{word}</span>
+    <span style={{ alignSelf: 'flex-start', padding: '1px 7px', borderRadius: 9, fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', background: era === 7 ? 'rgba(48,209,88,0.18)' : 'rgba(255,255,255,0.22)', color: era === 7 ? '#30D158' : '#FFFFFF' }}>{word}</span>
   ) : (
-    <div style={{ flexShrink: 0, minHeight: era === 5 ? undefined : 24, padding: era === 5 ? '2px 8px' : era <= 2 ? '2px 6px' : '0 7px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', borderRadius: era === 3 || era === 4 ? 14 : (S.radius as string), border: S.border as string, background: S.bg as string, color: S.color as string, fontSize: era === 5 ? 9 : era <= 2 ? 9.5 : 11, fontWeight: 700, letterSpacing: era === 5 ? 0.3 : era <= 2 ? 0.6 : 1.2, transform: era === 5 ? 'none' : 'rotate(-6deg)', opacity: 0.92, boxShadow: S.shadow as string, whiteSpace: 'nowrap', fontFamily: era === 5 ? c.font : 'inherit' }}>
+    <div style={{ flexShrink: 0, minHeight: era === 5 ? undefined : 24, padding: era === 5 ? '2px 8px' : era <= 2 ? '2px 6px' : '0 7px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', borderRadius: era === 3 || era === 4 ? 14 : (S.radius as string), border: S.border as string, background: S.bg as string, color: S.color as string, fontSize: fz(era === 5 ? 9 : era <= 2 ? 9.5 : 11), fontWeight: 700, letterSpacing: era === 5 ? 0.3 : era <= 2 ? 0.6 : 1.2, transform: era === 5 ? 'none' : 'rotate(-6deg)', opacity: 0.92, boxShadow: S.shadow as string, whiteSpace: 'nowrap', fontFamily: era === 5 ? c.font : 'inherit' }}>
       <span>{word}</span>
-      {S.hasSub && <span style={{ fontSize: 9, letterSpacing: 1, fontWeight: 400 }}>{S.sub as string}</span>}
-      {S.hasSign && <span style={{ fontSize: 9, letterSpacing: 0, fontWeight: 400, fontFamily: "'Marck Script', cursive", color: '#23417A' }}>{S.sign as string}</span>}
+      {S.hasSub && <span style={{ fontSize: 11, letterSpacing: 1, fontWeight: 400 }}>{S.sub as string}</span>}
+      {S.hasSign && <span style={{ fontSize: 11, letterSpacing: 0, fontWeight: 400, fontFamily: "'Marck Script', cursive", color: '#23417A' }}>{S.sign as string}</span>}
     </div>
   );
   return (
     <div className={(paper ? 'tx-paper ' : '') + 'm-stamp'} data-k={k} aria-label={`Документ ${no}: ${word.toLowerCase()} — ${answer}`}
-      style={{ ...(inline ? { position: 'relative', flexShrink: 0, margin: c.bubble ? '0 12px 10px auto' : '0 auto 10px' } : { position: 'absolute', left: 6, top: -80 }), width: inline ? 262 : 240, minHeight: 45, display: 'flex', alignItems: 'center', gap: 8, background: c.bg, backgroundImage: c.edge, color: c.ink, fontFamily: c.font, borderRadius: c.bubble ? `${c.radius}px ${c.radius}px 4px ${c.radius}px` : c.radius, transform: `rotate(${c.rot}deg)`, boxShadow: c.bubble ? '0 3px 10px rgba(0,0,0,0.35)' : '0 4px 8px rgba(0,0,0,0.45)', border: era === 5 ? '1px solid #9DB3D6' : undefined, zIndex: 1, padding: '5px 9px', boxSizing: 'border-box', pointerEvents: 'none' }}>
+      style={{ ...(inline ? { position: 'relative', flexShrink: 0, alignItems: 'center', margin: c.bubble ? '0 12px 10px auto' : '0 auto 10px' } : (tucked ? { position: 'absolute', left: 12, top: -38 - lift, height: 64 + lift, alignItems: 'flex-start', transformOrigin: '0 100%' } : { position: 'absolute', left: 6, top: -80, alignItems: 'center' })), width: inline ? 262 : tucked ? 208 : 240, minHeight: 45, display: 'flex', gap: 8, background: c.bg, backgroundImage: c.edge, color: c.ink, fontFamily: c.font, borderRadius: c.bubble ? `${c.radius}px ${c.radius}px 4px ${c.radius}px` : c.radius, transform: `rotate(${tucked ? c.rot / 2 : c.rot}deg)`, boxShadow: c.bubble ? '0 3px 10px rgba(0,0,0,0.35)' : tucked ? '0 2px 5px rgba(0,0,0,0.4)' : '0 4px 8px rgba(0,0,0,0.45)', border: era === 5 ? '1px solid #9DB3D6' : undefined, zIndex: 1, padding: tucked ? '4px 9px 0' : '5px 9px', boxSizing: 'border-box', pointerEvents: 'none' }}>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 9, letterSpacing: c.bubble ? 0.3 : 0.8, color: c.sub, textTransform: c.bubble ? 'none' : 'uppercase', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.head(no)}</div>
+        <div style={{ fontSize: 11, letterSpacing: c.bubble ? 0.3 : 0.8, color: c.sub, textTransform: c.bubble ? 'none' : 'uppercase', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.head(no)}</div>
         <div style={{ marginTop: 3, fontSize: 12, fontStyle: era <= 2 ? 'italic' : 'normal', lineHeight: 1.2, display: '-webkit-box', WebkitLineClamp: inline ? 2 : 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{c.foot && era === 5 ? <span style={{ color: c.sub }}>{c.foot} </span> : null}«{answer}»</div>
-        {c.bubble && <div style={{ marginTop: 2, fontSize: 9, color: c.sub, textAlign: 'right', whiteSpace: 'nowrap' }}>{c.foot}</div>}
+        {c.bubble && <div style={{ marginTop: 2, fontSize: 11, color: c.sub, textAlign: 'right', whiteSpace: 'nowrap' }}>{c.foot}</div>}
       </div>
       {stamp}
     </div>

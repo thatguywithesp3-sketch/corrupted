@@ -2,6 +2,7 @@
 // Supports the template language used on the canvas: {{path}} holes, <sc-if value>, <sc-for list as>, onClick="{{fn}}".
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createElement, Fragment, type ReactNode } from 'react';
+import { fz } from '../typeScale';
 
 export type DcNode =
   | { t: 'x'; v: string }
@@ -35,7 +36,8 @@ function parseStyle(css: string): Record<string, string> {
     if (i > 0) {
       const prop = buf.slice(0, i).trim(), val = buf.slice(i + 1).trim();
       const key = prop.startsWith('--') ? prop : prop.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
-      if (val) out![key] = val;
+      // every era's type goes through the same floor and the reader's «Розмір письма» (typeScale.ts)
+      if (val) out![key] = key === 'fontSize' ? fz(val)! : val;
     }
     buf = '';
   };
@@ -59,7 +61,8 @@ function renderNodes(nodes: DcNode[], scope: Scope, key: string): ReactNode[] {
   const out: ReactNode[] = [];
   nodes.forEach((n, i) => {
     const k = key + '.' + i;
-    if (n.t === 'x') { out.push(interp(scope, n.v)); return; }
+    // «№ 255» never breaks between the sign and its number (the bigger type of «Розмір письма» wraps headers)
+    if (n.t === 'x') { out.push(interp(scope, n.v).replace(/№ /g, '№\u00A0')); return; }
     if (n.t === 'if') { if (evalOne(scope, n.v)) out.push(createElement(Fragment, { key: k }, ...renderNodes(n.ch, scope, k))); return; }
     if (n.t === 'for') {
       const list = evalOne(scope, n.v);

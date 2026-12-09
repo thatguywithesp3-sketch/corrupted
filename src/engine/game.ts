@@ -492,7 +492,7 @@ export function pickOption(s: GameState, index: number): GameState {
   }
   n.headline = o.h; n.body = o.b; n.last = o.d;
   n.art = o.art || doc.choice.art || (doc.who?.kind === 'fam' ? 'family' : doc.who?.kind === 'acc' && doc.who.acc === 'pike' && !doc.choice.art ? 'contractor' : null);
-  n.lastStamp = o.dark ? 'dark' : 'decided'; n.lastDec = { t: o.t, d: o.d };
+  n.lastStamp = doc.who?.kind === 'fam' ? 'personal' : o.dark ? 'dark' : 'decided'; n.lastDec = { t: o.t, d: o.d };
   return advance(n);
 }
 

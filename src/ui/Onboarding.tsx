@@ -5,6 +5,7 @@ import * as G from '../engine';
 import { Die } from './Die';
 import { EdisonBulbs } from './EdisonBulbs';
 import type { GameState } from '../engine';
+import { fz } from './typeScale';
 
 interface Props { s: GameState; run: (f: (x: GameState) => GameState) => void }
 
@@ -32,19 +33,19 @@ const CARD = '#F6EEDA';
 const Tags = ({ text }: { text: string }) => (
   <span style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 2 }}>
     {text.split(' · ').map((t, i) => (
-      <span key={i} style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.2, color: '#F6EEDA', background: BLUE, padding: '2px 8px', borderRadius: 2, boxShadow: 'inset 0 -1px 0 rgba(0,0,0,0.3)' }}>{t}</span>
+      <span key={i} style={{ fontSize: fz(12), fontWeight: 700, lineHeight: 1.2, color: '#F6EEDA', background: BLUE, padding: '2px 8px', borderRadius: 2, boxShadow: 'inset 0 -1px 0 rgba(0,0,0,0.3)' }}>{t}</span>
     ))}
   </span>
 );
 const Mark = ({ on }: { on: boolean }) => (
-  <span style={{ width: 20, height: 20, flexShrink: 0, border: `2px solid ${INK}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: HAND, fontSize: 22, lineHeight: 1, color: RED }}>{on ? 'x' : ''}</span>
+  <span style={{ width: 20, height: 20, flexShrink: 0, border: `2px solid ${INK}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: HAND, fontSize: fz(22), lineHeight: 1, color: RED }}>{on ? 'x' : ''}</span>
 );
-const Label = ({ children }: { children: ReactNode }) => <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1.5, color: MUTE }}>{children}</div>;
+const Label = ({ children }: { children: ReactNode }) => <div style={{ fontSize: fz(10), fontWeight: 700, letterSpacing: 1.5, color: MUTE }}>{children}</div>;
 
 function NoteBox({ title, color, tint, children }: { title: string; color: string; tint: string; children: ReactNode }) {
   return (
-    <div style={{ padding: '8px 12px 8px', background: tint, borderLeft: `3px solid ${color}`, fontSize: 14, lineHeight: 1.35 }}>
-      <div style={{ fontSize: 16, fontWeight: 700, color, letterSpacing: 0.3, marginBottom: 2 }}>{title}</div>
+    <div style={{ padding: '8px 12px 8px', background: tint, borderLeft: `3px solid ${color}`, fontSize: fz(14), lineHeight: 1.35 }}>
+      <div style={{ fontSize: fz(16), fontWeight: 700, color, letterSpacing: 0.3, marginBottom: 2 }}>{title}</div>
       {children}
     </div>
   );
@@ -63,8 +64,8 @@ function Note({ what, effect }: { what: string; effect: string }) {
 /** a filled-in line of the blank: handwriting on the rule, the printed caption under it */
 const Field = ({ label, value, big }: { label: string; value: string; big?: boolean }) => (
   <div>
-    <div style={{ fontFamily: HAND, fontSize: big ? 26 : 19, lineHeight: 1.05, color: BLUE, borderBottom: `1px solid ${INK}`, padding: '0 4px 1px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', transform: 'rotate(-0.6deg)' }}>{value}</div>
-    <div style={{ fontSize: 10, letterSpacing: 1.4, color: MUTE, marginTop: 2, textTransform: 'uppercase' }}>{label}</div>
+    <div style={{ fontFamily: HAND, fontSize: fz(big ? 26 : 19), lineHeight: 1.05, color: BLUE, borderBottom: `1px solid ${INK}`, padding: '0 4px 1px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', transform: 'rotate(-0.6deg)' }}>{value}</div>
+    <div style={{ fontSize: fz(10), letterSpacing: 1.4, color: MUTE, marginTop: 2, textTransform: 'uppercase' }}>{label}</div>
   </div>
 );
 
@@ -136,9 +137,9 @@ export function Onboarding({ s, run }: Props) {
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
           {([['first', 'Ім’я'], ['surname', 'Прізвище']] as const).map(([k, l]) => (
             <label key={k} style={{ display: 'flex', alignItems: 'baseline', gap: 8, borderBottom: `1px solid ${INK}` }}>
-              <span style={{ fontSize: 12, color: MUTE, width: 62 }}>{l}</span>
+              <span style={{ fontSize: fz(12), color: MUTE, width: 62 }}>{l}</span>
               <input aria-label={l} value={s[k]} maxLength={16} onChange={(e) => run((x) => G.setHero(x, { [k]: e.target.value }))}
-                style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', fontFamily: HAND, fontSize: 28, color: BLUE, padding: 0 }} />
+                style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', fontFamily: HAND, fontSize: fz(28), color: BLUE, padding: 0 }} />
             </label>
           ))}
         </div>
@@ -153,7 +154,7 @@ export function Onboarding({ s, run }: Props) {
       <Label>I. ЗАЯВНИК — ЦЕ</Label>
       <div style={{ display: 'flex', gap: 8 }}>
         {([['m', 'Пан'], ['f', 'Пані']] as const).map(([g, t]) => (
-          <button key={g} className="b3d" onClick={() => run((x) => G.setHero(x, { gender: g }))} style={{ ...box(s.gender === g), justifyContent: 'center', minHeight: 64, fontSize: 22 }}>
+          <button key={g} className="b3d" onClick={() => run((x) => G.setHero(x, { gender: g }))} style={{ ...box(s.gender === g), justifyContent: 'center', minHeight: 64, fontSize: fz(22) }}>
             <Mark on={s.gender === g} /> {t}
           </button>
         ))}
@@ -185,8 +186,8 @@ export function Onboarding({ s, run }: Props) {
           <button key={i} className="b3d" onClick={() => run((x) => G.setHero(x, { origin: i }))} style={box(s.origin === i)}>
             <Mark on={s.origin === i} />
             <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <b style={{ fontSize: 16 }}>{s.gender === 'f' ? o.tf : o.t}</b>
-              <i style={{ fontSize: 14, color: '#3A2A18', lineHeight: 1.25 }}>{o.d}</i>
+              <b style={{ fontSize: fz(16) }}>{s.gender === 'f' ? o.tf : o.t}</b>
+              <i style={{ fontSize: fz(14), color: '#3A2A18', lineHeight: 1.25 }}>{o.d}</i>
               <Tags text={o.fx} />
             </span>
           </button>
@@ -203,8 +204,8 @@ export function Onboarding({ s, run }: Props) {
         {C.dreams.map((d, i) => (
           <button key={i} className="b3d" onClick={() => run((x) => G.setHero(x, { dream: i }))}
             style={{ ...box(s.dream === i), flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: 4, minHeight: 74, background: s.dream === i ? INK : CARD, color: s.dream === i ? '#F3E9D2' : INK, border: s.dream === i ? `2px solid ${INK}` : '1px solid #8C7E58' }}>
-            <b style={{ fontSize: 14, lineHeight: 1.15 }}>{d.t}</b>
-            <span style={{ fontSize: 12, color: s.dream === i ? '#D9B870' : MUTE }}>{d.g}</span>
+            <b style={{ fontSize: fz(14), lineHeight: 1.15 }}>{d.t}</b>
+            <span style={{ fontSize: fz(12), color: s.dream === i ? '#D9B870' : MUTE }}>{d.g}</span>
           </button>
         ))}
       </div>
@@ -218,11 +219,11 @@ export function Onboarding({ s, run }: Props) {
       <EdisonBulbs count={BLANKS.length} step={step} />
 
       <div className="tx-paper" key={step} style={{ position: 'relative', flex: 1, minHeight: 0, padding: '16px 16px 16px', background: b.paper, transform: `rotate(${b.tilt}deg)`, boxShadow: '0 12px 24px rgba(0,0,0,0.6), inset 0 0 30px rgba(150,110,50,0.22)', display: 'flex', flexDirection: 'column', gap: 12, animation: 'blankIn .28s ease-out' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, letterSpacing: 2, color: MUTE }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: fz(10), letterSpacing: 2, color: MUTE }}>
           <span>МІСТО ПОРТ-АУРУМ</span><span>{b.form.toUpperCase()} · {s.year}</span>
         </div>
         {s.era === 1 && <div style={{ display: 'flex', justifyContent: 'center', margin: '0 0 -2px' }}><img src="art/brand/romei-arms.png" alt="Герб Ромейської імперії" style={{ height: 64, width: 'auto', filter: 'drop-shadow(0 1px 1px rgba(60,40,10,0.25))' }} /></div>}
-        <div style={{ fontFamily: "'Ruslan Display', serif", fontSize: 22, textAlign: 'center', lineHeight: 1.15 }}>{b.title}</div>
+        <div style={{ fontFamily: "'Ruslan Display', serif", fontSize: fz(22), textAlign: 'center', lineHeight: 1.15 }}>{b.title}</div>
         <div style={{ borderTop: `3px double ${INK}` }} />
         {body}
         <div style={{ flex: 1 }} />
@@ -236,14 +237,14 @@ export function Onboarding({ s, run }: Props) {
             </div>
           </div>
         )}
-        {step !== last && <span style={{ position: 'absolute', right: 18, bottom: 26, padding: '2px 8px', border: `2px solid ${RED}`, color: RED, fontSize: 14, fontWeight: 700, letterSpacing: 2, transform: 'rotate(-8deg)', opacity: 0.6 }}>{b.stamp}</span>}
+        {step !== last && <span style={{ position: 'absolute', right: 18, bottom: 26, padding: '2px 8px', border: `2px solid ${RED}`, color: RED, fontSize: fz(14), fontWeight: 700, letterSpacing: 2, transform: 'rotate(-8deg)', opacity: 0.6 }}>{b.stamp}</span>}
       </div>
 
       <div style={{ display: 'flex', gap: 8 }}>
         <button className="b3d" onClick={() => setStep(Math.max(0, step - 1))} disabled={step === 0}
-          style={{ flex: 1, minHeight: 54, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#E9E1C2', color: INK, border: '2px solid #121216', borderRadius: 3, fontSize: 16, fontWeight: 700, cursor: step === 0 ? 'default' : 'pointer', opacity: step === 0 ? 0.4 : 1, boxShadow: '0 3px 0 #121216', fontFamily: 'inherit' }}>← Назад</button>
+          style={{ flex: 1, minHeight: 54, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#E9E1C2', color: INK, border: '2px solid #121216', borderRadius: 3, fontSize: fz(16), fontWeight: 700, cursor: step === 0 ? 'default' : 'pointer', opacity: step === 0 ? 0.4 : 1, boxShadow: '0 3px 0 #121216', fontFamily: 'inherit' }}>← Назад</button>
         <button className="b3d" onClick={next} disabled={!canNext}
-          style={{ flex: 1.6, minHeight: 54, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: step === last ? 'linear-gradient(180deg, #2E261C, #1F1A14)' : 'linear-gradient(180deg, #E2C374, #B8913C 55%, #9A7630)', color: step === last ? '#F3E9D2' : INK, border: '2px solid #6E531E', borderRadius: 3, fontSize: 16, fontWeight: 700, cursor: canNext ? 'pointer' : 'default', opacity: canNext ? 1 : 0.5, boxShadow: '0 3px 0 #4A3812', fontFamily: 'inherit' }}>
+          style={{ flex: 1.6, minHeight: 54, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: step === last ? 'linear-gradient(180deg, #2E261C, #1F1A14)' : 'linear-gradient(180deg, #E2C374, #B8913C 55%, #9A7630)', color: step === last ? '#F3E9D2' : INK, border: '2px solid #6E531E', borderRadius: 3, fontSize: fz(16), fontWeight: 700, cursor: canNext ? 'pointer' : 'default', opacity: canNext ? 1 : 0.5, boxShadow: '0 3px 0 #4A3812', fontFamily: 'inherit' }}>
           {step === last ? <>Підписати й подати <img src="art/brand/seal.png" alt="" style={{ width: 30 }} /></> : 'Далі →'}
         </button>
       </div>

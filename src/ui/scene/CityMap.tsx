@@ -1,12 +1,12 @@
 // The city plan, unfolded on the desk. The map takes most of the screen and can be dragged;
 // the owner's blank is clipped to its edge; the moves we can make are listed next to it.
 // Tap a pin → the blank shows the owner; pick a move → stamp it. One move per morning.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import * as G from '../../engine';
 import type { ActOption, Biz, BizAct, GameState, Rival, RivalAct } from '../../engine';
 import { T } from './Ledger';
 import { BizGlyph, BizIcon } from './BizIcon';
-import { PlanArt } from './PlanArt';
+import { PlanArt, DistrictLabels } from './PlanArt';
 import { DeskBtn, HAND, INK, Ic, MUTE, RED, SERIF } from './parts';
 
 type Run = (f: (x: GameState) => GameState) => void;
@@ -22,6 +22,7 @@ const short = (b: Biz) => b.kind.split(' ')[0];
 // quiet engraved wash underneath. Sprites are hand-tinted engravings (public/art/map), anchored by their base.
 import { skin, interiorSrc, interiorPeriod, mapArt, bizInterior, planLook } from '../skin';
 import { DECOR, HOMES, OUR_HOME, INST_W, HOME_W, shopArt, spriteH, layoutShops, SHEET } from './mapLayout';
+import { fz, planMinUnits } from '../typeScale';
 
 /** a painted building standing on a little clearing; its base sits on (x, y) */
 function Sprite({ art, src, x, y, w, dim, quiet }: { art: string; src?: string; x: number; y: number; w: number; dim?: boolean; quiet?: boolean }) {
@@ -36,11 +37,18 @@ function Sprite({ art, src, x, y, w, dim, quiet }: { art: string; src?: string; 
 }
 /** a small engraved name plate under a painted place. `gold`: a place we can act at (brass plate);
  * `quiet`: a landmark we only look at (just the engraved name, no plate) */
+/** the smallest legible label at the current zoom, in plan units (typeScale.planMinUnits) */
+const LabelMin = createContext(0);
 function Plaque({ x, y, t, on, color, gold, quiet }: { x: number; y: number; t: string; on?: boolean; color?: string; gold?: boolean; quiet?: boolean }) {
-  if (quiet) return <text x={x} y={y + 0.3} textAnchor="middle" fontFamily="Old Standard TT, serif" fontSize="1.9" fontStyle="italic" fill="#4A3B22" stroke="#EFE5C9" strokeWidth=".7" paintOrder="stroke" style={{ pointerEvents: 'none' }}>{t}</text>;
+  // a plate grows with its name until the name reads at 11 px; a brass plate (somewhere we can act) always does,
+  // a landmark or a shop plate stops at 1.6× and steps aside on the overview instead of shrinking past legibility
+  const min = useContext(LabelMin), base = quiet ? 1.9 : gold ? 2.3 : 2, need = min / base;
+  if (!gold && need > 1.6) return null;
+  const k = Math.max(1, need);
+  if (quiet) return <text x={x} y={y + 0.3} textAnchor="middle" fontFamily="Old Standard TT, serif" fontSize={1.9 * k} fontStyle="italic" fill="#4A3B22" stroke="#EFE5C9" strokeWidth={0.7 * k} paintOrder="stroke" style={{ pointerEvents: 'none' }}>{t}</text>;
   const fs = gold ? 2.3 : 2, w = t.length * (gold ? 1.5 : 1.32) + (gold ? 3.4 : 2.4), h = gold ? 3.3 : 2.9;
   return (
-    <g transform={`translate(${x} ${y})`}>
+    <g transform={`translate(${x} ${y})${k > 1 ? ` scale(${k.toFixed(3)})` : ''}`}>
       <rect x={-w / 2} y={-h + 1} width={w} height={h} rx=".3" fill={gold ? 'url(#mp-brass)' : on ? '#FFF7DC' : '#F4EBCF'} stroke={on ? RED : gold ? '#5A4012' : color || '#5A4A30'} strokeWidth={on ? 0.45 : gold ? 0.32 : 0.22} filter={gold ? 'url(#mp-sh)' : undefined} />
       {gold && <rect x={-w / 2 + 0.5} y={-h + 1.5} width={w - 1} height={h - 1} rx=".2" fill="none" stroke="#FFF2C0" strokeOpacity=".55" strokeWidth=".18" />}
       {color && !gold && <rect x={-w / 2} y="-1.9" width=".9" height="2.9" fill={color} />}
@@ -120,6 +128,8 @@ function PowerMarks({ when }: { when: { era: number; year: number } }) {
 }
 
 function Plan({ biz, sel, onPick, zoom, rivals, marks, selInst, onInst, onRival, live, when }: { when: { era: number; year: number }; live: Set<string>; biz: Biz[]; sel: string | null; onPick: (id: string) => void; zoom: number; rivals: Rival[]; marks: { biz: string; ok: boolean }[]; selInst: string | null; onInst: (id: G.InstId) => void; onRival: (id: string) => void }) {
+  // labels and the counts on the pins never read below 11 px: they grow as the plan zooms out
+  const labelMin = planMinUnits(zoom), pinK = Math.max(1, labelMin / 2).toFixed(3);
   const colOf = (id?: string | null) => rivals.find((r) => r.id === id)?.color;
   const ctl = G.control({ biz, rivals } as never);
   const markOf = (id: string) => marks.find((m) => m.biz === id);
@@ -172,8 +182,8 @@ function Plan({ biz, sel, onPick, zoom, rivals, marks, selInst, onInst, onRival,
             <BizGlyph kind={b.kind} x={-2.05} y={-2.05} size={4.1} color={closed ? '#7A7468' : INK} paper="#FBF4DC" />
             {closed && <path d="M-2.3 -2.3 L2.3 2.3 M2.3 -2.3 L-2.3 2.3" stroke="#8E1F12" strokeWidth=".7" />}
             {roof && <g transform="translate(2.5 2.5)"><circle r="1.45" fill="#3F8A5A" stroke={INK} strokeWidth=".25" /><path d="M-.8 .15 L0 -.7 L.8 .15 M-.55 0 V.8 H.55 V0" stroke="#fff" strokeWidth=".3" fill="none" /></g>}
-            {!closed && !roof && b.pressure > 0 && <g transform="translate(2.6 -2.6)"><circle r="1.55" fill="#D49A3A" stroke={INK} strokeWidth=".3" /><text y=".6" textAnchor="middle" fontSize="2" fontWeight="700" fontFamily="serif" fill={INK}>{b.pressure}</text></g>}
-            {!closed && b.grudge > 0 && <g transform="translate(-2.6 -2.6)"><circle r="1.55" fill="#C93A26" stroke={INK} strokeWidth=".3" /><text y=".6" textAnchor="middle" fontSize="2" fontWeight="700" fontFamily="serif" fill="#fff">{b.grudge}</text></g>}
+            {!closed && !roof && b.pressure > 0 && <g transform={`translate(2.6 -2.6) scale(${pinK})`}><circle r="1.55" fill="#D49A3A" stroke={INK} strokeWidth=".3" /><text y=".6" textAnchor="middle" fontSize="2" fontWeight="700" fontFamily="serif" fill={INK}>{b.pressure}</text></g>}
+            {!closed && b.grudge > 0 && <g transform={`translate(-2.6 -2.6) scale(${pinK})`}><circle r="1.55" fill="#C93A26" stroke={INK} strokeWidth=".3" /><text y=".6" textAnchor="middle" fontSize="2" fontWeight="700" fontFamily="serif" fill="#fff">{b.grudge}</text></g>}
           </g>
         </g>
         <Plaque x={b.x} y={b.y + 7.2} t={short(b)} on={on} />
@@ -184,11 +194,12 @@ function Plan({ biz, sel, onPick, zoom, rivals, marks, selInst, onInst, onRival,
   });
   items.sort((a, z) => a.y - z.y);
   return (
-    <svg viewBox={`${SHEET.x} ${SHEET.y} ${SHEET.w} ${SHEET.h}`} style={{ display: 'block', width: SHEET.w * 5 * zoom, height: SHEET.h * 5 * zoom, flexShrink: 0 }} aria-label="План Порт-Аурума">
+    <LabelMin.Provider value={labelMin}>
+    <svg viewBox={`${SHEET.x} ${SHEET.y} ${SHEET.w} ${SHEET.h}`} className={labelMin > 2.5 * 2 ? 'mp-far' : undefined} style={{ display: 'block', width: SHEET.w * 5 * zoom, height: SHEET.h * 5 * zoom, flexShrink: 0, ['--lbl-min' as string]: `${labelMin.toFixed(3)}px` }} aria-label="План Порт-Аурума">
       <defs>
         <filter id="mp-sh" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx=".5" dy=".9" stdDeviation=".5" floodColor="#000" floodOpacity=".55" /></filter>
         <linearGradient id="mp-brass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#F6E3A1" /><stop offset=".5" stopColor="#D9B45C" /><stop offset="1" stopColor="#A67F2E" /></linearGradient>
-        <style>{'.mp-hit:focus-visible > *:first-child { stroke: #8E1F12; stroke-width: .8; stroke-dasharray: 1.3 .7 }'}</style>
+        <style>{'.mp-hit:focus-visible > *:first-child { stroke: #8E1F12; stroke-width: .8; stroke-dasharray: 1.3 .7 } .mp-far .pl-minor, .mp-far .pl-districts { display: none }'}</style>
         <radialGradient id="mp-head" cx=".35" cy=".3" r=".8"><stop offset="0" stopColor="#fff" stopOpacity=".85" /><stop offset=".35" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".35" /></radialGradient>
       </defs>
       <PlanArt look={planLook(when)} />
@@ -199,8 +210,10 @@ function Plan({ biz, sel, onPick, zoom, rivals, marks, selInst, onInst, onRival,
         return <g key={k} transform={`translate(${lx - (dots.length * 2.6) / 2 + 1.3} ${ly + 2.6})`}>{dots.map((col, i) => <circle key={i} cx={i * 2.6} r="1" fill={col || '#F2E9D0'} stroke={INK} strokeWidth=".25" />)}</g>;
       })}
       {items.map((it) => it.el)}
+      {labelMin > 5 && <g style={{ pointerEvents: 'none' }}><DistrictLabels look={planLook(when)} /></g>}
       <PowerMarks when={when} />
     </svg>
+    </LabelMin.Provider>
   );
 }
 
@@ -211,12 +224,12 @@ const Meter = ({ label, n, tone, icon }: { label: string; n: number; tone: (type
       {icon === 'eye' ? <path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z M12 9.5a2.5 2.5 0 100 5 2.5 2.5 0 100-5z" /> : <path d="M12 3v10 M7 9l5 5 5-5 M5 20h14" />}
     </svg>
     <span style={{ flex: 1, minWidth: 0 }}>
-      <span style={{ display: 'block', fontSize: 10, letterSpacing: 1.3, fontWeight: 700, color: n ? tone.ink : MUTE }}>{label}</span>
+      <span style={{ display: 'block', fontSize: fz(10), letterSpacing: 1.3, fontWeight: 700, color: n ? tone.ink : MUTE }}>{label}</span>
       <span style={{ display: 'flex', gap: 4, marginTop: 2 }}>
         {[0, 1, 2].map((i) => <span key={i} style={{ width: 16, height: 16, borderRadius: '50%', border: `2px solid ${n ? tone.ink : MUTE}`, background: i < n ? `radial-gradient(circle at 35% 30%, ${tone.pen}, ${tone.ink})` : 'transparent', boxShadow: i < n ? '0 1px 2px rgba(0,0,0,0.5)' : 'inset 0 1px 2px rgba(0,0,0,0.25)' }} />)}
       </span>
     </span>
-    <span style={{ fontFamily: HAND, fontSize: 22, lineHeight: 1, color: n ? tone.ink : MUTE }}>{n}<span style={{ fontSize: 14 }}>/3</span></span>
+    <span style={{ fontFamily: HAND, fontSize: fz(22), lineHeight: 1, color: n ? tone.ink : MUTE }}>{n}<span style={{ fontSize: fz(14) }}>/3</span></span>
   </span>
 );
 
@@ -230,7 +243,7 @@ const Clip = ({ side }: { side: 'top' | 'left' }) => (
 /** a titled segment of a card: small caps heading with a rule, the content underneath */
 const Seg = ({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }) => (
   <div style={{ marginTop: 8 }}>
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 10, letterSpacing: 1.7, fontWeight: 700, color: MUTE }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: fz(10), letterSpacing: 1.7, fontWeight: 700, color: MUTE }}>
       {title}<span style={{ flex: 1, height: 1, background: 'rgba(31,26,20,0.3)' }} />{right}
     </div>
     <div style={{ marginTop: 4 }}>{children}</div>
@@ -239,10 +252,15 @@ const Seg = ({ title, children, right }: { title: string; children: React.ReactN
 /** a big number cell: the thing to look at first */
 const Fact = ({ label, children, tone }: { label: string; children: React.ReactNode; tone?: (typeof T)[keyof typeof T] }) => (
   <span style={{ flex: 1, minWidth: 0, padding: '4px 8px', background: tone ? tone.note : 'rgba(255,255,255,0.4)', border: `1.5px solid ${tone ? tone.pen : 'rgba(31,26,20,0.4)'}` }}>
-    <span style={{ display: 'block', fontSize: 10, letterSpacing: 1.4, fontWeight: 700, color: tone ? tone.ink : MUTE }}>{label}</span>
+    <span style={{ display: 'block', fontSize: fz(10), letterSpacing: 1.4, fontWeight: 700, color: tone ? tone.ink : MUTE }}>{label}</span>
     <span style={{ display: 'block', marginTop: 2, color: tone ? tone.ink : INK }}>{children}</span>
   </span>
 );
+
+// The picture at the head of a card runs edge to edge. The box takes the negative margins and the
+// picture simply fills it, so a page rule like `img { max-width: 100% }` cannot cut its right side.
+const HEAD_BOX: CSSProperties = { margin: '-20px -12px 10px', aspectRatio: '2 / 1', overflow: 'hidden', borderBottom: `3px double ${INK}` };
+const HEAD_IMG: CSSProperties = { display: 'block', width: '100%', maxWidth: 'none', height: '100%', objectFit: 'cover', objectPosition: '50% 40%', filter: 'sepia(0.12) contrast(1.03)' };
 
 function Blank({ b, wide, rv, when }: { b: Biz; wide: boolean; rv: Rival | null; when: { era: number; year: number } }) {
   const inside = bizInterior(when, b.kind);
@@ -252,20 +270,20 @@ function Blank({ b, wide, rv, when }: { b: Biz; wide: boolean; rv: Rival | null;
     <div className="tx-paper" style={{ position: 'relative', background: '#F5EDD7', padding: '20px 12px 12px', boxShadow: '0 10px 18px rgba(0,0,0,0.55), inset 0 0 22px rgba(140,110,50,0.22)', transform: `rotate(${wide ? 0.5 : -0.3}deg)`, zIndex: 2 }}>
       <Clip side={wide ? 'left' : 'top'} />
       {/* the shop inside, edge to edge at the head of the card, like the institutions */}
-      {inside && <img src={inside} alt={`Усередині: ${b.kind} «${b.name}».`} onError={(e) => { e.currentTarget.style.display = 'none'; }}
-        style={{ display: 'block', width: 'calc(100% + 24px)', margin: '-20px -12px 10px', aspectRatio: '2 / 1', objectFit: 'cover', objectPosition: '50% 40%', filter: 'sepia(0.12) contrast(1.03)', borderBottom: `3px double ${INK}` }} />}
+      {inside && <div style={HEAD_BOX}><img src={inside} alt={`Усередині: ${b.kind} «${b.name}».`} onError={(e) => { e.currentTarget.parentElement!.style.display = 'none'; }}
+        style={HEAD_IMG} /></div>}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <span style={{ width: 58, height: 58, flexShrink: 0, borderRadius: '50%', border: `2px solid ${INK}`, outline: `1px solid ${INK}`, outlineOffset: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#FBF4DC', boxShadow: 'inset 0 0 0 4px rgba(212,154,58,0.25)', transform: 'rotate(-6deg)' }}><BizIcon kind={b.kind} size={36} paper="#FBF4DC" /></span>
         <span style={{ flex: 1, minWidth: 0 }}>
-          <span style={{ display: 'block', fontSize: 10, letterSpacing: 1.4, color: MUTE }}>{G.DISTRICTS[b.district].t.toUpperCase()} · З {b.opened} Р.</span>
-          <span style={{ display: 'block', fontSize: 18, fontWeight: 700, lineHeight: 1.08 }}>{G.bizTitle(b)}</span>
-          <span style={{ display: 'block', fontSize: 14, fontStyle: 'italic' }}>{b.owner}</span>
+          <span style={{ display: 'block', fontSize: fz(10), letterSpacing: 1.4, color: MUTE }}>{G.DISTRICTS[b.district].t.toUpperCase()} · З {b.opened} Р.</span>
+          <span style={{ display: 'block', fontSize: fz(18), fontWeight: 700, lineHeight: 1.08 }}>{G.bizTitle(b)}</span>
+          <span style={{ display: 'block', fontSize: fz(14), fontStyle: 'italic' }}>{b.owner}</span>
         </span>
       </div>
       <Seg title="ГОЛОВНЕ">
         <div style={{ display: 'flex', gap: 8 }}>
-          <Fact label="ОБОРОТ НА РІК"><span style={{ fontFamily: HAND, fontSize: 28, lineHeight: 1, color: T.dirty.ink }}>~{G.fk(b.wealth)}</span></Fact>
-          <Fact label="СТАН" tone={stCol}><span style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.15, display: 'block' }}>{statusT}</span>{b.status === 'roof' && <span style={{ fontSize: 12, fontWeight: 700 }}>{G.fk(b.tribute)} щороку</span>}</Fact>
+          <Fact label="ОБОРОТ НА РІК"><span style={{ fontFamily: HAND, fontSize: fz(28), lineHeight: 1, color: T.dirty.ink }}>~{G.fk(b.wealth)}</span></Fact>
+          <Fact label="СТАН" tone={stCol}><span style={{ fontSize: fz(16), fontWeight: 700, lineHeight: 1.15, display: 'block' }}>{statusT}</span>{b.status === 'roof' && <span style={{ fontSize: fz(12), fontWeight: 700 }}>{G.fk(b.tribute)} щороку</span>}</Fact>
         </div>
       </Seg>
       {b.status !== 'closed' && <Seg title="ТИСК І ОБРАЗА">
@@ -276,8 +294,8 @@ function Blank({ b, wide, rv, when }: { b: Biz; wide: boolean; rv: Rival | null;
       </Seg>}
       {(b.tie || (rv && b.status === 'open')) && <Seg title="ВАРТО ЗНАТИ">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {b.tie && <span style={{ fontSize: 12, fontWeight: 700, color: T.risk.ink, background: T.risk.note, padding: '2px 8px', border: `1px solid ${T.risk.pen}` }}>⚠ {b.tie === 'press' ? 'Дружить із газетою' : 'Вхожий до губернатора'} — ризик більший</span>}
-          {rv && b.status === 'open' && <span style={{ fontSize: 12, fontWeight: 700, color: '#fff', background: rv.color, padding: '2px 8px' }}>Під рукою суперника: {rv.name}</span>}
+          {b.tie && <span style={{ fontSize: fz(12), fontWeight: 700, color: T.risk.ink, background: T.risk.note, padding: '2px 8px', border: `1px solid ${T.risk.pen}` }}>⚠ {b.tie === 'press' ? 'Дружить із газетою' : 'Вхожий до губернатора'} — ризик більший</span>}
+          {rv && b.status === 'open' && <span style={{ fontSize: fz(12), fontWeight: 700, color: '#fff', background: rv.color, padding: '2px 8px' }}>Під рукою суперника: {rv.name}</span>}
         </div>
       </Seg>}
     </div>
@@ -349,22 +367,22 @@ function InstCard({ p, s }: { p: G.Inst; s: GameState }) {
   return (
     <div className="tx-paper" style={{ position: 'relative', background: '#F5EDD7', padding: '20px 12px 12px', boxShadow: '0 10px 18px rgba(0,0,0,0.55), inset 0 0 22px rgba(140,110,50,0.22)', transform: 'rotate(-0.3deg)', zIndex: 2, borderTop: '6px solid #B8913C' }}>
       {/* what it looks like inside: the engraving heads the card edge to edge and speaks for itself */}
-      <img src={interiorSrc(s, p.id)} alt={({ '': INTERIOR, '-e2a': INTERIOR_WAR, '-e2p': { ...INTERIOR_WAR, okhrana: MILITIA }, '-e2v': { ...INTERIOR_WAR, okhrana: VARTA }, '-e2': INTERIOR2 } as const)[interiorPeriod(s, p.id)][p.id]} onError={(e) => { e.currentTarget.style.display = 'none'; }}
-        style={{ display: 'block', width: 'calc(100% + 24px)', margin: '-20px -12px 10px', aspectRatio: '2 / 1', objectFit: 'cover', objectPosition: '50% 40%', filter: 'sepia(0.12) contrast(1.03)', borderBottom: `3px double ${INK}` }} />
+      <div style={HEAD_BOX}><img src={interiorSrc(s, p.id)} alt={({ '': INTERIOR, '-e2a': INTERIOR_WAR, '-e2p': { ...INTERIOR_WAR, okhrana: MILITIA }, '-e2v': { ...INTERIOR_WAR, okhrana: VARTA }, '-e2': INTERIOR2 } as const)[interiorPeriod(s, p.id)][p.id]} onError={(e) => { e.currentTarget.parentElement!.style.display = 'none'; }}
+        style={HEAD_IMG} /></div>
       <Clip side="top" />
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <span style={{ flex: 1, minWidth: 0 }}>
-          <span style={{ display: 'block', fontSize: 10, letterSpacing: 1.4, color: MUTE }}>ДОБРЕ ІМ’Я · {p.place.toUpperCase()}</span>
-          <span style={{ display: 'block', fontSize: 18, fontWeight: 700, lineHeight: 1.1 }}>{instTitle(s, p)}</span>
-          <span style={{ display: 'block', fontSize: 12, fontStyle: 'italic', color: MUTE, lineHeight: 1.25, marginTop: 2 }}>{instSub(s, p)}</span>
+          <span style={{ display: 'block', fontSize: fz(10), letterSpacing: 1.4, color: MUTE }}>ДОБРЕ ІМ’Я · {p.place.toUpperCase()}</span>
+          <span style={{ display: 'block', fontSize: fz(18), fontWeight: 700, lineHeight: 1.1 }}>{instTitle(s, p)}</span>
+          <span style={{ display: 'block', fontSize: fz(12), fontStyle: 'italic', color: MUTE, lineHeight: 1.25, marginTop: 2 }}>{instSub(s, p)}</span>
         </span>
       </div>
       {/* one line instead of a block: the picture above already takes the room */}
-      <div style={{ marginTop: 6, paddingTop: 4, borderTop: `1px solid rgba(31,26,20,0.3)`, display: 'flex', alignItems: 'baseline', gap: 12, fontSize: 13, fontWeight: 700 }}>
-        <span style={{ color: s.threat >= 60 ? T.risk.ink : INK }}>Ризик <span style={{ fontFamily: HAND, fontSize: 20 }}>{Math.round(s.threat)}</span>/100</span>
+      <div style={{ marginTop: 6, paddingTop: 4, borderTop: `1px solid rgba(31,26,20,0.3)`, display: 'flex', alignItems: 'baseline', gap: 12, fontSize: fz(13), fontWeight: 700 }}>
+        <span style={{ color: s.threat >= 60 ? T.risk.ink : INK }}>Ризик <span style={{ fontFamily: HAND, fontSize: fz(20) }}>{Math.round(s.threat)}</span>/100</span>
         <span style={{ marginLeft: 'auto', color: MUTE }}>брудні {G.fk(G.dirtyTotal(s))} · чисті {G.fk(s.clean)}</span>
       </div>
-      {works.map((w) => <div key={w} style={{ marginTop: 4, fontSize: 12, fontWeight: 700, color: T.clean.ink, background: T.clean.note, padding: '2px 8px', border: `1px solid ${T.clean.pen}` }}>✓ {w}</div>)}
+      {works.map((w) => <div key={w} style={{ marginTop: 4, fontSize: fz(12), fontWeight: 700, color: T.clean.ink, background: T.clean.note, padding: '2px 8px', border: `1px solid ${T.clean.pen}` }}>✓ {w}</div>)}
     </div>
   );
 }
@@ -378,21 +396,21 @@ function ActCard({ o, on, locked, onPick }: { o: ActOption; on: boolean; locked:
       style={{ position: 'relative', width: '100%', textAlign: 'left', display: 'block', padding: '4px 8px 4px 12px', cursor: can ? 'pointer' : 'default', opacity: can ? 1 : 0.55, fontFamily: SERIF, color: INK,
         background: on ? '#FFF8E0' : 'rgba(246,238,218,0.92)', border: `1.5px solid ${on ? INK : 'rgba(31,26,20,0.35)'}`, borderLeft: `7px solid ${edge}`, boxShadow: on ? '0 6px 12px rgba(0,0,0,0.5), 0 0 0 2px #B8913C' : '0 3px 6px rgba(0,0,0,0.35)', transform: on ? 'translateY(-2px)' : 'none', transition: 'transform .15s, box-shadow .15s' }}>
       <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <b style={{ flex: 1, minWidth: 0, fontSize: 14, lineHeight: 1.1 }}>{o.t}</b>
+        <b style={{ flex: 1, minWidth: 0, fontSize: fz(14), lineHeight: 1.1 }}>{o.t}</b>
         {can && <>
           <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 2, padding: '0 4px', background: tone.note, color: tone.ink, border: `1px solid ${tone.pen}` }} title="шанс успіху">
-            <span style={{ fontFamily: HAND, fontSize: 18, lineHeight: 1.05 }}>{Math.round(o.odds * 100)}%</span>
+            <span style={{ fontFamily: HAND, fontSize: fz(18), lineHeight: 1.05 }}>{Math.round(o.odds * 100)}%</span>
           </span>
-          {o.risk > 0 && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 12, fontWeight: 700, color: T.risk.ink }}><Ic k="threat" size={13} color={T.risk.ink} />+{o.risk}</span>}
+          {o.risk > 0 && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: fz(12), fontWeight: 700, color: T.risk.ink }}><Ic k="threat" size={13} color={T.risk.ink} />+{o.risk}</span>}
         </>}
       </span>
-      {!o.can && o.why ? <span style={{ display: 'block', fontSize: 12, color: MUTE, marginTop: 2 }}>{o.why}</span>
-        : can && <span style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 2, fontSize: 12 }}>
+      {!o.can && o.why ? <span style={{ display: 'block', fontSize: fz(12), color: MUTE, marginTop: 2 }}>{o.why}</span>
+        : can && <span style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 2, fontSize: fz(12) }}>
           <b style={{ color: o.gainT ? T.clean.ink : T.dirty.ink }}>{o.gainT ? o.gainT : <>{o.act === 'seal' ? 'або ' : 'до '}{G.fmt(o.gain)} кр.{o.perYear ? ' / рік' : ''}</>}</b>
           {o.cost ? <b style={{ color: T.risk.ink }}>· платите {G.fmt(o.cost)} кр.</b> : null}
-          {!on && o.risk > 0 && <span style={{ color: MUTE, fontSize: 12 }}>шанс · ризик</span>}
+          {!on && o.risk > 0 && <span style={{ color: MUTE, fontSize: fz(12) }}>шанс · ризик</span>}
         </span>}
-      {on && can && <span style={{ display: 'block', fontSize: 12, lineHeight: 1.25, color: MUTE, marginTop: 2 }}>{o.sub}</span>}
+      {on && can && <span style={{ display: 'block', fontSize: fz(12), lineHeight: 1.25, color: MUTE, marginTop: 2 }}>{o.sub}</span>}
     </button>
   );
 }
@@ -424,11 +442,11 @@ function RivalCard({ r, c, wide }: { r: Rival; c: NonNullable<GameState['city']>
       <Clip side={wide ? 'left' : 'top'} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         {/* a stand-in until the portrait is painted */}
-        <span style={{ width: 64, height: 64, flexShrink: 0, borderRadius: '50%', background: `radial-gradient(circle at 35% 30%, ${r.color}, #1F1A14 160%)`, border: `2px solid ${INK}`, boxShadow: '0 2px 4px rgba(0,0,0,0.5), inset 0 0 0 3px rgba(255,255,255,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: "'Ruslan Display', serif", fontSize: 28, color: '#F6EEDA', transform: 'rotate(-5deg)' }}>{r.name.split(' ').slice(-1)[0][0]}</span>
+        <span style={{ width: 64, height: 64, flexShrink: 0, borderRadius: '50%', background: `radial-gradient(circle at 35% 30%, ${r.color}, #1F1A14 160%)`, border: `2px solid ${INK}`, boxShadow: '0 2px 4px rgba(0,0,0,0.5), inset 0 0 0 3px rgba(255,255,255,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: "'Ruslan Display', serif", fontSize: fz(28), color: '#F6EEDA', transform: 'rotate(-5deg)' }}>{r.name.split(' ').slice(-1)[0][0]}</span>
         <span style={{ flex: 1, minWidth: 0 }}>
-          <span style={{ display: 'block', fontSize: 10, letterSpacing: 1.4, color: MUTE }}>{r.ally ? 'СОЮЗНИК' : 'СУПЕРНИК'} · {r.title.toUpperCase()}</span>
-          <span style={{ display: 'block', fontSize: 22, fontWeight: 700, lineHeight: 1.08 }}>{r.name}</span>
-          <span style={{ display: 'block', fontSize: 12, fontStyle: 'italic', color: MUTE, lineHeight: 1.2 }}>{STYLE_T[r.style]}</span>
+          <span style={{ display: 'block', fontSize: fz(10), letterSpacing: 1.4, color: MUTE }}>{r.ally ? 'СОЮЗНИК' : 'СУПЕРНИК'} · {r.title.toUpperCase()}</span>
+          <span style={{ display: 'block', fontSize: fz(22), fontWeight: 700, lineHeight: 1.08 }}>{r.name}</span>
+          <span style={{ display: 'block', fontSize: fz(12), fontStyle: 'italic', color: MUTE, lineHeight: 1.2 }}>{STYLE_T[r.style]}</span>
         </span>
       </div>
       <Seg title="ГОЛОВНЕ">
@@ -436,22 +454,22 @@ function RivalCard({ r, c, wide }: { r: Rival; c: NonNullable<GameState['city']>
           <Fact label="ВПЛИВ У МІСТІ">
             <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span style={{ flex: 1, height: 14, border: `1.5px solid ${INK}`, background: 'rgba(0,0,0,0.08)', position: 'relative' }}><span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${r.power}%`, background: r.color }} /></span>
-              <span style={{ fontFamily: HAND, fontSize: 28, lineHeight: 1 }}>{Math.round(r.power)}</span>
+              <span style={{ fontFamily: HAND, fontSize: fz(28), lineHeight: 1 }}>{Math.round(r.power)}</span>
             </span>
           </Fact>
           {r.ally
-            ? <Fact label="СТАВЛЕННЯ" tone={T.clean}><span style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.2, display: 'block' }}>Союзник: щороку знижує ваш ризик</span></Fact>
+            ? <Fact label="СТАВЛЕННЯ" tone={T.clean}><span style={{ fontSize: fz(14), fontWeight: 700, lineHeight: 1.2, display: 'block' }}>Союзник: щороку знижує ваш ризик</span></Fact>
             : <Meter label="ПОЛЮЄ НА ВАС" n={lamps} tone={T.risk} icon="eye" />}
         </div>
       </Seg>
       <Seg title={`ТРИМАЄ ЗАКЛАДІВ: ${held.length}`}>
-        {held.length === 0 ? <i style={{ fontSize: 14, color: MUTE }}>поки нічого</i> : (
+        {held.length === 0 ? <i style={{ fontSize: fz(14), color: MUTE }}>поки нічого</i> : (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-            {held.map((b) => <span key={b.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px 2px 4px', fontSize: 14, border: `1.5px solid ${r.color}`, background: 'rgba(255,255,255,0.45)' }}><BizIcon kind={b.kind} size={20} />{b.kind.split(' ')[0]}</span>)}
+            {held.map((b) => <span key={b.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px 2px 4px', fontSize: fz(14), border: `1.5px solid ${r.color}`, background: 'rgba(255,255,255,0.45)' }}><BizIcon kind={b.kind} size={20} />{b.kind.split(' ')[0]}</span>)}
           </div>
         )}
       </Seg>
-      {r.last && <Seg title="ОСТАННІЙ ХІД"><span style={{ fontSize: 14, fontWeight: 700 }}>{r.last}</span></Seg>}
+      {r.last && <Seg title="ОСТАННІЙ ХІД"><span style={{ fontSize: fz(14), fontWeight: 700 }}>{r.last}</span></Seg>}
     </div>
   );
 }
@@ -472,11 +490,11 @@ function TodayMark({ res }: { res: Last }) {
   const tone = res.ok ? T.clean : T.risk;
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, padding: '4px 8px', border: `1.5px dashed ${tone.pen}`, background: 'rgba(255,255,255,0.35)' }}>
-      <span style={{ flexShrink: 0, width: 58, height: 58, borderRadius: '50%', border: `3px double ${tone.ink}`, color: tone.ink, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', whiteSpace: 'nowrap', fontFamily: "'Ruslan Display', serif", fontSize: 9, lineHeight: 1.05, transform: 'rotate(-12deg)', mixBlendMode: 'multiply', opacity: 0.85 }}>{res.ok ? 'ВДАЛОСЯ' : 'ПРОВАЛ'}</span>
+      <span style={{ flexShrink: 0, width: 58, height: 58, borderRadius: '50%', border: `3px double ${tone.ink}`, color: tone.ink, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', whiteSpace: 'nowrap', fontFamily: "'Ruslan Display', serif", fontSize: fz(9), lineHeight: 1.05, transform: 'rotate(-12deg)', mixBlendMode: 'multiply', opacity: 0.85 }}>{res.ok ? 'ВДАЛОСЯ' : 'ПРОВАЛ'}</span>
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: 'block', fontSize: 10, letterSpacing: 1.5, fontWeight: 700, color: MUTE }}>СЬОГОДНІ · ВАШ ХІД</span>
-        <span style={{ display: 'block', fontSize: 14, fontWeight: 700, lineHeight: 1.15, color: tone.ink }}>{res.title}</span>
-        <span style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 2 }}>{deltas(res).map(([l, tn]) => <span key={l} style={{ padding: '0 4px', fontSize: 12, fontWeight: 700, background: tn.note, color: tn.ink, border: `1px solid ${tn.pen}` }}>{l}</span>)}</span>
+        <span style={{ display: 'block', fontSize: fz(10), letterSpacing: 1.5, fontWeight: 700, color: MUTE }}>СЬОГОДНІ · ВАШ ХІД</span>
+        <span style={{ display: 'block', fontSize: fz(14), fontWeight: 700, lineHeight: 1.15, color: tone.ink }}>{res.title}</span>
+        <span style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 2 }}>{deltas(res).map(([l, tn]) => <span key={l} style={{ padding: '0 4px', fontSize: fz(12), fontWeight: 700, background: tn.note, color: tn.ink, border: `1px solid ${tn.pen}` }}>{l}</span>)}</span>
       </span>
     </div>
   );
@@ -491,18 +509,18 @@ function StampFlash({ res, onDone, s }: { res: Last; onDone: () => void; s: Game
     <div className="m-fade" style={{ position: 'absolute', inset: 0, zIndex: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: 'rgba(10,6,2,0.55)' }}>
       <style>{'@keyframes sf-slam{0%{transform:rotate(-4deg) scale(2.6);opacity:0}40%{transform:rotate(-9deg) scale(.94);opacity:1}60%{transform:rotate(-8deg) scale(1)}100%{transform:rotate(-8deg) scale(1)}}'}</style>
       <div role="dialog" aria-label={res.title} className="tx-paper m-pop" style={{ width: '100%', maxWidth: 340, padding: '16px 16px 16px', background: '#F5EDD7', boxShadow: '0 16px 30px rgba(0,0,0,0.7)', textAlign: 'center', transform: 'rotate(.6deg)' }}>
-        <div style={{ display: 'inline-block', padding: '4px 16px', border: `4px double ${tone.ink}`, color: tone.ink, fontFamily: "'Ruslan Display', serif", fontSize: 28, letterSpacing: 3, mixBlendMode: 'multiply', animation: 'sf-slam .5s cubic-bezier(.5,0,.75,0) both' }}>{res.ok ? 'ВДАЛОСЯ' : 'ПРОВАЛ'}</div>
-        <div style={{ fontSize: 18, fontWeight: 700, marginTop: 12, lineHeight: 1.15 }}>{res.title}</div>
-        <div style={{ fontSize: 14, lineHeight: 1.35, marginTop: 4, color: MUTE }}>{res.text}</div>
-        {deltas(res).length > 0 && <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 4, marginTop: 12 }}>{deltas(res).map(([l, tn]) => <span key={l} style={{ padding: '2px 8px', fontSize: 12, fontWeight: 700, background: tn.note, color: tn.ink, border: `1px solid ${tn.pen}` }}>{l}</span>)}</div>}
+        <div style={{ display: 'inline-block', padding: '4px 16px', border: `4px double ${tone.ink}`, color: tone.ink, fontFamily: "'Ruslan Display', serif", fontSize: fz(28), letterSpacing: 3, mixBlendMode: 'multiply', animation: 'sf-slam .5s cubic-bezier(.5,0,.75,0) both' }}>{res.ok ? 'ВДАЛОСЯ' : 'ПРОВАЛ'}</div>
+        <div style={{ fontSize: fz(18), fontWeight: 700, marginTop: 12, lineHeight: 1.15 }}>{res.title}</div>
+        <div style={{ fontSize: fz(14), lineHeight: 1.35, marginTop: 4, color: MUTE }}>{res.text}</div>
+        {deltas(res).length > 0 && <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 4, marginTop: 12 }}>{deltas(res).map(([l, tn]) => <span key={l} style={{ padding: '2px 8px', fontSize: fz(12), fontWeight: 700, background: tn.note, color: tn.ink, border: `1px solid ${tn.pen}` }}>{l}</span>)}</div>}
         {/* the purse after this move: what went out, what came in, what is left */}
-        <div style={{ display: 'flex', gap: 8, marginTop: 12, padding: '8px 12px', border: `1px dashed ${MUTE}`, fontSize: 14, textAlign: 'left' }}>
+        <div style={{ display: 'flex', gap: 8, marginTop: 12, padding: '8px 12px', border: `1px dashed ${MUTE}`, fontSize: fz(14), textAlign: 'left' }}>
           <span style={{ flex: 1 }}>
             {spent > 0 && <span style={{ display: 'block', color: T.risk.ink, fontWeight: 700 }}>−{G.fmt(spent)} кр. {res.spentClean ? 'чистими' : 'брудними'}</span>}
             {got > 0 && <span style={{ display: 'block', color: T.clean.ink, fontWeight: 700 }}>+{G.fmt(got)} кр. брудними</span>}
             {!spent && !got && <span style={{ display: 'block', color: MUTE }}>Гроші не рухалися</span>}
           </span>
-          <span style={{ textAlign: 'right' }}><span style={{ display: 'block', fontSize: 10, letterSpacing: 1.2, color: MUTE }}>ЗАЛИШОК</span><b>{G.fmt(G.dirtyTotal(s))}</b> брудних · <b>{G.fmt(s.clean)}</b> чистих</span>
+          <span style={{ textAlign: 'right' }}><span style={{ display: 'block', fontSize: fz(10), letterSpacing: 1.2, color: MUTE }}>ЗАЛИШОК</span><b>{G.fmt(G.dirtyTotal(s))}</b> брудних · <b>{G.fmt(s.clean)}</b> чистих</span>
         </div>
         <DeskBtn kind="brass" style={{ width: '100%', marginTop: 16 }} onClick={onDone}>Прочитано</DeskBtn>
       </div>
@@ -525,16 +543,16 @@ function Legend({ rivals, onClose }: { rivals: Rival[]; onClose: () => void }) {
   const Row = ({ pin, title, text }: { pin: React.ReactNode; title: string; text: string }) => (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '4px 0', borderBottom: '1px solid rgba(31,26,20,0.18)' }}>
       <span style={{ width: 40, flexShrink: 0, display: 'flex', justifyContent: 'center' }}>{pin}</span>
-      <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: 'block', fontSize: 16 }}>{title}</b><span style={{ display: 'block', fontSize: 12, color: MUTE, lineHeight: 1.25 }}>{text}</span></span>
+      <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: 'block', fontSize: fz(16) }}>{title}</b><span style={{ display: 'block', fontSize: fz(12), color: MUTE, lineHeight: 1.25 }}>{text}</span></span>
     </div>
   );
-  const H = ({ t }: { t: string }) => <div style={{ margin: '8px 0 2px', fontSize: 10, letterSpacing: 2, fontWeight: 700, color: RED }}>{t}</div>;
+  const H = ({ t }: { t: string }) => <div style={{ margin: '8px 0 2px', fontSize: fz(10), letterSpacing: 2, fontWeight: 700, color: RED }}>{t}</div>;
   return (
     <div onClick={onClose} className="m-fade" style={{ position: 'absolute', inset: 0, zIndex: 9, background: 'rgba(20,12,4,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '56px 12px 12px' }}>
       <div className="tx-paper m-pop" onClick={(e) => e.stopPropagation()} style={{ position: 'relative', width: '100%', maxHeight: '100%', overflowY: 'auto', background: '#F5EDD7', padding: '12px 12px 12px', boxShadow: '0 14px 30px rgba(0,0,0,0.7), inset 0 0 24px rgba(140,110,50,0.25)', border: `1.5px solid ${INK}` }}>
         <div style={{ display: 'flex', alignItems: 'center' }}>
-          <span style={{ fontFamily: "'Ruslan Display', serif", fontSize: 22, flex: 1 }}>Умовні знаки</span>
-          <button onClick={onClose} aria-label="Закрити" style={{ width: 36, height: 36, fontSize: 18, fontWeight: 700, cursor: 'pointer', background: 'rgba(0,0,0,0.08)', border: `1.5px solid ${INK}`, color: INK }}>✕</button>
+          <span style={{ fontFamily: "'Ruslan Display', serif", fontSize: fz(22), flex: 1 }}>Умовні знаки</span>
+          <button onClick={onClose} aria-label="Закрити" style={{ width: 36, height: 36, fontSize: fz(18), fontWeight: 700, cursor: 'pointer', background: 'rgba(0,0,0,0.08)', border: `1.5px solid ${INK}`, color: INK }}>✕</button>
         </div>
         <H t="КОЛІР ШПИЛЬКИ — СТАН ЗАКЛАДУ" />
         <Row pin={<MiniPin col="#F2E9D0" />} title="Не чіпали" text="Заклад живе сам по собі. Можна тиснути." />
@@ -550,7 +568,7 @@ function Legend({ rivals, onClose }: { rivals: Rival[]; onClose: () => void }) {
         <Row pin={<svg viewBox="0 0 34 8" width="38" height="10"><circle cx="5" cy="4" r="3" fill="#3F8A5A" stroke={INK} /><circle cx="17" cy="4" r="3" fill={rivals[1]?.color || '#7A3F8E'} stroke={INK} /><circle cx="29" cy="4" r="3" fill="#F2E9D0" stroke={INK} /></svg>} title="Крапки під назвою району" text="Хто там тримає заклади: ви, суперник або ніхто." />
         <H t="МІСЬКІ УСТАНОВИ" />
         <Row pin={<svg viewBox="-5 -5 10 10" width="30" height="30"><defs><linearGradient id="lg-brass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#F6E3A1" /><stop offset="1" stopColor="#A67F2E" /></linearGradient></defs><circle r="4.4" fill="url(#lg-brass)" stroke={INK} strokeWidth=".4" /><circle r="3.3" fill="#FBF4DC" /><path d={INST_GLYPH.press} transform="scale(1.1)" fill="none" stroke={INK} strokeWidth=".5" strokeLinecap="round" /></svg>} title="Латунний медальйон" text="Сиротинець, «Вісник», ринок, жандармерія: тут відмивають ім’я й гасять чутки. Кільце на землі дихає, поки цього року тут можна зробити хід." />
-        <div style={{ marginTop: 8, fontSize: 12, fontStyle: 'italic', color: MUTE }}>Кожен заклад, кожен можновладець і кожна установа — по одному ходу на рік. Будівлі без таблички (собор, ратуша, вокзал) — лише орієнтири. Торкніться будівлі — з’явиться її картка.</div>
+        <div style={{ marginTop: 8, fontSize: fz(12), fontStyle: 'italic', color: MUTE }}>Кожен заклад, кожен можновладець і кожна установа — по одному ходу на рік. Будівлі без таблички (собор, ратуша, вокзал) — лише орієнтири. Торкніться будівлі — з’явиться її картка.</div>
       </div>
     </div>
   );
@@ -573,7 +591,7 @@ function PowerSheet({ c, when, selR, onSel, children }: { c: NonNullable<GameSta
         {c.rivals.map((r) => {
           const on = r.id === rv.id, hot = !r.ally && r.heat >= 5;
           return (
-            <button key={r.id} onClick={() => onSel(r.id)} style={{ flex: 1, minWidth: 0, position: 'relative', padding: `${on ? 10 : 7}px 4px ${on ? 9 : 5}px`, marginTop: on ? 0 : 5, fontFamily: SERIF, fontSize: 14, fontWeight: 700, color: on ? INK : '#F6EEDA', cursor: 'pointer', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+            <button key={r.id} onClick={() => onSel(r.id)} style={{ flex: 1, minWidth: 0, position: 'relative', padding: `${on ? 10 : 7}px 4px ${on ? 9 : 5}px`, marginTop: on ? 0 : 5, fontFamily: SERIF, fontSize: fz(14), fontWeight: 700, color: on ? INK : '#F6EEDA', cursor: 'pointer', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
               background: on ? 'linear-gradient(180deg,#F6EEDA,#EFE3C2)' : r.color, border: `1.5px solid ${INK}`, borderBottom: on ? 'none' : `1.5px solid ${INK}`, borderTop: `5px solid ${r.color}`, borderRadius: '5px 5px 0 0', boxShadow: on ? 'none' : 'inset 0 -6px 8px rgba(0,0,0,0.3)' }}>
               {G.didAct(c, r.id) && <span aria-label="хід зроблено" style={{ marginRight: 4 }}>✓</span>}{surname(r.name)}{hot && <span aria-hidden="true" style={{ position: 'absolute', top: 2, right: 3, width: 8, height: 8, borderRadius: '50%', background: RED, border: '1px solid #F6EEDA' }} />}
             </button>
@@ -601,12 +619,12 @@ function PowerSheet({ c, when, selR, onSel, children }: { c: NonNullable<GameSta
         </div>
         <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
           <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: 'block', fontSize: 10, letterSpacing: 1.6, color: rv.ally ? T.clean.ink : RED, fontWeight: 700 }}>{rv.ally ? 'РОДИЧ · СОЮЗНИК' : 'СУПЕРНИК'}</span>
-            <span style={{ display: 'block', fontFamily: HAND, fontSize: 28, lineHeight: 1.02 }}>{rv.name}</span>
-            <span style={{ display: 'block', fontSize: 14, fontStyle: 'italic', marginTop: 2 }}>{rv.title}</span>
+            <span style={{ display: 'block', fontSize: fz(10), letterSpacing: 1.6, color: rv.ally ? T.clean.ink : RED, fontWeight: 700 }}>{rv.ally ? 'РОДИЧ · СОЮЗНИК' : 'СУПЕРНИК'}</span>
+            <span style={{ display: 'block', fontFamily: HAND, fontSize: fz(28), lineHeight: 1.02 }}>{rv.name}</span>
+            <span style={{ display: 'block', fontSize: fz(14), fontStyle: 'italic', marginTop: 2 }}>{rv.title}</span>
             <span style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
-              <span style={{ padding: '2px 8px', fontSize: 14, fontWeight: 700, background: '#FFF8E0', border: `1.5px solid ${INK}` }}>{f.age} років</span>
-              <span style={{ padding: '2px 8px', fontSize: 14, fontWeight: 700, background: '#FFF8E0', border: `1.5px solid ${INK}`, lineHeight: 1.25 }}>{f.from[0].toUpperCase() + f.from.slice(1)}</span>
+              <span style={{ padding: '2px 8px', fontSize: fz(14), fontWeight: 700, background: '#FFF8E0', border: `1.5px solid ${INK}` }}>{f.age} років</span>
+              <span style={{ padding: '2px 8px', fontSize: fz(14), fontWeight: 700, background: '#FFF8E0', border: `1.5px solid ${INK}`, lineHeight: 1.25 }}>{f.from[0].toUpperCase() + f.from.slice(1)}</span>
             </span>
           </span>
         </div>
@@ -615,30 +633,30 @@ function PowerSheet({ c, when, selR, onSel, children }: { c: NonNullable<GameSta
         <div role="tablist" style={{ display: 'flex', gap: 8, marginTop: 12 }}>
           {([['deal', 'Справи'], ['bio', rv.f ? 'Про неї' : 'Про нього']] as const).map(([k, t]) => (
             <button key={k} role="tab" aria-selected={page === k} className="b3d" onClick={() => setPage(k)}
-              style={{ flex: 1, minHeight: 36, padding: '4px 12px', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', fontFamily: SERIF, fontSize: 14, fontWeight: 700, cursor: 'pointer',
+              style={{ flex: 1, minHeight: 36, padding: '4px 12px', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', fontFamily: SERIF, fontSize: fz(14), fontWeight: 700, cursor: 'pointer',
                 color: page === k ? '#F6EEDA' : INK, background: page === k ? INK : 'rgba(255,255,255,0.5)', border: `1.5px solid ${INK}`, boxShadow: page === k ? 'inset 0 2px 4px rgba(0,0,0,0.5)' : '0 2px 0 rgba(31,26,20,0.6)' }}>{t}</button>
           ))}
         </div>
         {page === 'deal' ? <>
         <Seg title="СТАН СПРАВ">
           <div style={{ display: 'flex', gap: 8 }}>
-            <Fact label="ВПЛИВ"><span style={{ fontFamily: HAND, fontSize: 28, lineHeight: 1 }}>{Math.round(rv.power)}<span style={{ fontSize: 14 }}>/100</span></span></Fact>
-            {rv.ally ? <Fact label="СТАВЛЕННЯ" tone={T.clean}><span style={{ fontSize: 14, fontWeight: 700, display: 'block', lineHeight: 1.2 }}>Союзник</span></Fact> : <Meter label="ПОЛЮЄ" n={lamps} tone={T.risk} icon="eye" />}
-            <Fact label="ЗАКЛАДІВ"><span style={{ fontFamily: HAND, fontSize: 28, lineHeight: 1 }}>{held.length}</span></Fact>
+            <Fact label="ВПЛИВ"><span style={{ fontFamily: HAND, fontSize: fz(28), lineHeight: 1 }}>{Math.round(rv.power)}<span style={{ fontSize: fz(14) }}>/100</span></span></Fact>
+            {rv.ally ? <Fact label="СТАВЛЕННЯ" tone={T.clean}><span style={{ fontSize: fz(14), fontWeight: 700, display: 'block', lineHeight: 1.2 }}>Союзник</span></Fact> : <Meter label="ПОЛЮЄ" n={lamps} tone={T.risk} icon="eye" />}
+            <Fact label="ЗАКЛАДІВ"><span style={{ fontFamily: HAND, fontSize: fz(28), lineHeight: 1 }}>{held.length}</span></Fact>
           </div>
-          <div style={{ marginTop: 4, fontSize: 14, color: MUTE }}>{STYLE_N[rv.style]}.</div>
-          {rv.last && <div style={{ marginTop: 2, fontFamily: HAND, fontSize: 18 }}>Вночі: {rv.last}</div>}
+          <div style={{ marginTop: 4, fontSize: fz(14), color: MUTE }}>{STYLE_N[rv.style]}.</div>
+          {rv.last && <div style={{ marginTop: 2, fontFamily: HAND, fontSize: fz(18) }}>Вночі: {rv.last}</div>}
           {G.resultFor(c, rv.id) && <TodayMark res={G.resultFor(c, rv.id)!} />}
         </Seg>
 
         <Seg title={`ЗАКЛАДИ ПІД ${rv.f ? 'ЇЇ' : 'ЙОГО'} РУКОЮ: ${held.length}`}>
-          {held.length === 0 ? <i style={{ fontSize: 14, color: MUTE }}>Поки нічого. {rv.f ? 'Вона' : 'Він'} ще придивляється.</i> : (
+          {held.length === 0 ? <i style={{ fontSize: fz(14), color: MUTE }}>Поки нічого. {rv.f ? 'Вона' : 'Він'} ще придивляється.</i> : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {held.map((b) => (
                 <span key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 8px 4px 4px', border: `1.5px solid ${rv.color}`, background: 'rgba(255,255,255,0.5)' }}>
                   <BizIcon kind={b.kind} size={26} />
-                  <span style={{ flex: 1, minWidth: 0, lineHeight: 1.15 }}><b style={{ display: 'block', fontSize: 14 }}>{G.bizTitle(b)}</b><span style={{ fontSize: 12, color: MUTE }}>{G.DISTRICTS[b.district].t} · {b.owner}</span></span>
-                  <span style={{ fontFamily: HAND, fontSize: 18, color: T.dirty.ink }}>~{G.fk(b.wealth)}</span>
+                  <span style={{ flex: 1, minWidth: 0, lineHeight: 1.15 }}><b style={{ display: 'block', fontSize: fz(14) }}>{G.bizTitle(b)}</b><span style={{ fontSize: fz(12), color: MUTE }}>{G.DISTRICTS[b.district].t} · {b.owner}</span></span>
+                  <span style={{ fontFamily: HAND, fontSize: fz(18), color: T.dirty.ink }}>~{G.fk(b.wealth)}</span>
                 </span>
               ))}
             </div>
@@ -646,10 +664,10 @@ function PowerSheet({ c, when, selR, onSel, children }: { c: NonNullable<GameSta
         </Seg>
         </> : (
         <div style={{ marginTop: 8 }}>
-          <div style={{ fontFamily: HAND, fontSize: 16, lineHeight: '22px' }}>{f.bio}</div>
-          <div style={{ marginTop: 4, fontSize: 14, lineHeight: 1.3 }}><b>Любить:</b> {f.likes}.</div>
-          <div style={{ marginTop: 4, fontSize: 14, lineHeight: 1.3, padding: '4px 8px', background: T.dirty.note, borderLeft: `4px solid ${T.dirty.pen}` }}><b>Слабке місце:</b> {f.weak}.</div>
-          <div style={{ marginTop: 4, fontFamily: HAND, fontSize: 18, color: T.risk.ink }}>{f.quote}</div>
+          <div style={{ fontFamily: HAND, fontSize: fz(16), lineHeight: '22px' }}>{f.bio}</div>
+          <div style={{ marginTop: 4, fontSize: fz(14), lineHeight: 1.3 }}><b>Любить:</b> {f.likes}.</div>
+          <div style={{ marginTop: 4, fontSize: fz(14), lineHeight: 1.3, padding: '4px 8px', background: T.dirty.note, borderLeft: `4px solid ${T.dirty.pen}` }}><b>Слабке місце:</b> {f.weak}.</div>
+          <div style={{ marginTop: 4, fontFamily: HAND, fontSize: fz(18), color: T.risk.ink }}>{f.quote}</div>
         </div>)}
       </div>
     </div>
@@ -663,11 +681,11 @@ function ToolChip({ o, on, locked, onPick }: { o: ActOption; on: boolean; locked
   return (
     <button onClick={() => can && onPick()} disabled={!can} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, padding: 8, textAlign: 'center', cursor: can ? 'pointer' : 'default', opacity: can ? 1 : 0.55, fontFamily: SERIF, color: INK,
       background: on ? '#FFF8E0' : 'rgba(246,238,218,0.93)', border: `1.5px solid ${on ? INK : 'rgba(31,26,20,0.35)'}`, borderTop: `5px solid ${edge}`, boxShadow: on ? '0 0 0 2px #B8913C, 0 5px 10px rgba(0,0,0,0.5)' : '0 3px 6px rgba(0,0,0,0.4)', transform: on ? 'translateY(-3px)' : 'none', transition: 'transform .15s' }}>
-      <b style={{ fontSize: 14, lineHeight: 1.1 }}>{o.t}</b>
+      <b style={{ fontSize: fz(14), lineHeight: 1.1 }}>{o.t}</b>
       {can ? <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-        <span style={{ fontFamily: HAND, fontSize: 18, lineHeight: 1.05, padding: '0 4px', background: tone.note, color: tone.ink, border: `1px solid ${tone.pen}` }}>{Math.round(o.odds * 100)}%</span>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 12, fontWeight: 700, color: T.risk.ink }}><Ic k="threat" size={12} color={T.risk.ink} />+{o.risk}</span>
-      </span> : <span style={{ fontSize: 10, color: MUTE, lineHeight: 1.15 }}>{o.why}</span>}
+        <span style={{ fontFamily: HAND, fontSize: fz(18), lineHeight: 1.05, padding: '0 4px', background: tone.note, color: tone.ink, border: `1px solid ${tone.pen}` }}>{Math.round(o.odds * 100)}%</span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: fz(12), fontWeight: 700, color: T.risk.ink }}><Ic k="threat" size={12} color={T.risk.ink} />+{o.risk}</span>
+      </span> : <span style={{ fontSize: fz(10), color: MUTE, lineHeight: 1.15 }}>{o.why}</span>}
     </button>
   );
 }
@@ -690,10 +708,10 @@ function NotebookBtn({ rivals, hostile, onClick }: { rivals: Rival[]; hostile: n
         <circle cx="12" cy="7" r="2.6" /><circle cx="5.5" cy="17" r="2.2" /><circle cx="18.5" cy="17" r="2.2" /><path d="M10.6 9.2L6.6 15 M13.4 9.2l4 5.8 M7.7 17h8.6" />
       </svg>
       <span style={{ flex: 1, minWidth: 0, lineHeight: 1.1 }}>
-        <span style={{ display: 'block', whiteSpace: 'nowrap', fontFamily: "'Ruslan Display', serif", fontSize: 18, letterSpacing: 1, textShadow: '0 -1px 0 rgba(0,0,0,0.85), 0 1px 0 rgba(255,235,180,0.35)' }}>Розклад сил</span>
-        <span style={{ display: 'block', whiteSpace: 'nowrap', fontSize: 12, color: '#D9C79B', fontStyle: 'italic' }}>{hostile > 0 ? `${hostile} полює на вас` : 'можновладці міста'}</span>
+        <span style={{ display: 'block', whiteSpace: 'nowrap', fontFamily: "'Ruslan Display', serif", fontSize: fz(18), letterSpacing: 1, textShadow: '0 -1px 0 rgba(0,0,0,0.85), 0 1px 0 rgba(255,235,180,0.35)' }}>Розклад сил</span>
+        <span style={{ display: 'block', whiteSpace: 'nowrap', fontSize: fz(12), color: '#D9C79B', fontStyle: 'italic' }}>{hostile > 0 ? `${hostile} полює на вас` : 'можновладці міста'}</span>
       </span>
-      {hostile > 0 && <span style={{ position: 'absolute', top: -8, left: -6, minWidth: 22, height: 22, padding: '0 4px', background: RED, color: '#F6EEDA', fontSize: 14, fontWeight: 700, borderRadius: 11, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid #1E120A', boxShadow: '0 2px 4px rgba(0,0,0,0.6)' }}>{hostile}</span>}
+      {hostile > 0 && <span style={{ position: 'absolute', top: -8, left: -6, minWidth: 22, height: 22, padding: '0 4px', background: RED, color: '#F6EEDA', fontSize: fz(14), fontWeight: 700, borderRadius: 11, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid #1E120A', boxShadow: '0 2px 4px rgba(0,0,0,0.6)' }}>{hostile}</span>}
     </button>
   );
 }
@@ -760,19 +778,19 @@ export function CityMap({ s, run, focus, onClose }: { s: GameState; run: Run; fo
   // places where a move can still be made this year: their brass ring breathes
   const live = new Set<string>(left > 0 ? G.INSTS.filter((i) => !G.didAct(c, 'i:' + i.id) && G.instActs(s, i.id).some((o) => o.can)).map((i) => i.id) : []);
   const doneT = rv ? `З ${rv.f ? 'нею' : 'ним'} цього року вже говорили. Наступна розмова — наступного року.` : inst ? 'Тут цього року вже були. Знову — наступного року.' : 'Цей заклад цього року вже відвідували. Знову — наступного року.';
-  const doneNote = used ? <div style={{ fontSize: 14, fontStyle: 'italic', color: rivMode ? INK : '#E9E1C2', padding: '4px 2px' }}>{doneT}</div> : null;
+  const doneNote = used ? <div style={{ fontSize: fz(14), fontStyle: 'italic', color: rivMode ? INK : '#E9E1C2', padding: '4px 2px' }}>{doneT}</div> : null;
   const hostile = c.rivals.filter((r) => !r.ally && r.heat >= 5).length;
   const PILL_W = 128;
   const pill: CSSProperties = { display: 'flex', alignItems: 'center', boxSizing: 'border-box', height: 30, padding: '0 9px', borderRadius: 15, background: 'linear-gradient(180deg, rgba(46,32,18,0.9), rgba(26,18,10,0.9))', border: '1px solid #6E531E', boxShadow: '0 2px 6px rgba(0,0,0,0.5)', color: '#F1E6C8' };
     const plaque: CSSProperties = { background: 'linear-gradient(180deg, rgba(46,32,18,0.94), rgba(26,18,10,0.94))', border: '1.5px solid #6E531E', boxShadow: '0 4px 10px rgba(0,0,0,0.6)', color: '#F1E6C8' };
 
-  const card = panel === 'riv' ? (rv ? <RivalCard r={rv} c={c} wide={false} /> : null) : inst ? <>{<InstCard p={inst} s={s} />}{G.resultFor(c, 'i:' + inst.id) && <div style={{ background: '#F5EDD7', padding: '0 8px 8px', marginTop: -8 }}><TodayMark res={G.resultFor(c, 'i:' + inst.id)!} /></div>}</> : b ? <>{<Blank b={b} wide={false} rv={bRival} when={s} />}{G.resultFor(c, b.id) && <div style={{ background: '#F5EDD7', padding: '0 8px 8px', marginTop: -8 }}><TodayMark res={G.resultFor(c, b.id)!} /></div>}</> : <div style={{ fontSize: 14, fontStyle: 'italic', color: '#E9E1C2' }}>Торкніться закладу на плані.</div>;
+  const card = panel === 'riv' ? (rv ? <RivalCard r={rv} c={c} wide={false} /> : null) : inst ? <>{<InstCard p={inst} s={s} />}{G.resultFor(c, 'i:' + inst.id) && <div style={{ background: '#F5EDD7', padding: '0 8px 8px', marginTop: -8 }}><TodayMark res={G.resultFor(c, 'i:' + inst.id)!} /></div>}</> : b ? <>{<Blank b={b} wide={false} rv={bRival} when={s} />}{G.resultFor(c, b.id) && <div style={{ background: '#F5EDD7', padding: '0 8px 8px', marginTop: -8 }}><TodayMark res={G.resultFor(c, b.id)!} /></div>}</> : <div style={{ fontSize: fz(14), fontStyle: 'italic', color: '#E9E1C2' }}>Торкніться закладу на плані.</div>;
   const actions = used
     ? doneNote
-    : rv && rv.ally ? <div style={{ fontSize: 14, fontStyle: 'italic', color: (rivMode ? INK : '#E9E1C2'), padding: '4px 2px' }}>Дім скріплено шлюбом. Він більше не полює на вас.</div>
+    : rv && rv.ally ? <div style={{ fontSize: fz(14), fontStyle: 'italic', color: (rivMode ? INK : '#E9E1C2'), padding: '4px 2px' }}>Дім скріплено шлюбом. Він більше не полює на вас.</div>
     : acts.length
       ? <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{acts.map((o) => <ActCard key={o.act} o={o} on={cur?.act === o.act} locked={used} onPick={() => setPick(o.act)} />)}</div>
-      : panel === 'biz' && b ? <div style={{ fontSize: 14, fontStyle: 'italic', color: (rivMode ? INK : '#E9E1C2'), padding: '4px 2px' }}>{b.status === 'roof' ? 'Платить щороку. Поки платить — не чіпаємо.' : 'Заклад закрито. Тут уже нічого не взяти.'}</div> : null;
+      : panel === 'biz' && b ? <div style={{ fontSize: fz(14), fontStyle: 'italic', color: (rivMode ? INK : '#E9E1C2'), padding: '4px 2px' }}>{b.status === 'roof' ? 'Платить щороку. Поки платить — не чіпаємо.' : 'Заклад закрито. Тут уже нічого не взяти.'}</div> : null;
 
   return (
     <div ref={root} className="tx-wood" style={{ position: 'absolute', inset: 0, zIndex: 70, background: '#1A120A', display: 'flex', flexDirection: 'column', fontFamily: SERIF, color: INK }}>
@@ -786,24 +804,24 @@ export function CityMap({ s, run, focus, onClose }: { s: GameState; run: Run; fo
             No title bar: the map keeps its top edge, district names and buildings stay visible. */}
         <div style={{ position: 'absolute', left: 8, top: 8, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 5, pointerEvents: 'none' }}>
           <span aria-label={left > 0 ? `Ходів на рік: ${left} з ${most}` : 'Ходи на рік вичерпано'} style={{ ...pill, minWidth: PILL_W, gap: 6 }}>
-            <span style={{ fontSize: 10, letterSpacing: 1.2, color: '#D9C79B', fontWeight: 700 }}>ХОДИ</span>
+            <span style={{ fontSize: fz(10), letterSpacing: 1.2, color: '#D9C79B', fontWeight: 700 }}>ХОДИ</span>
             <span aria-hidden="true" style={{ display: 'flex', gap: 3 }}>{Array.from({ length: most }, (_, i) => <span key={i} style={{ width: 9, height: 9, borderRadius: '50%', background: i < left ? 'radial-gradient(circle at 35% 30%, #FFE7A0, #C9962E)' : 'rgba(255,255,255,0.12)', border: '1px solid rgba(240,215,140,0.55)', boxShadow: i < left ? '0 0 4px rgba(255,200,90,0.6)' : 'none' }} />)}</span>
-            <span style={{ fontSize: 14, fontWeight: 700, color: left > 0 ? '#F1E6C8' : '#A89A7A' }}>{left}/{most}</span>
+            <span style={{ fontSize: fz(14), fontWeight: 700, color: left > 0 ? '#F1E6C8' : '#A89A7A' }}>{left}/{most}</span>
           </span>
           {/* the purse: dirty pays for most moves, clean for charity */}
           {([['брудні', G.dirtyTotal(s), '#E3B866'], ['чисті', s.clean, '#9FD3A8']] as const).map(([l, v, col]) => (
             <span key={l + v} className="m-pop" aria-label={`${l}: ${G.fmt(v)} кр.`} style={{ ...pill, width: PILL_W, gap: 5, paddingLeft: 3 }}>
               <img src="art/brand/crown.png" alt="" aria-hidden="true" style={{ width: 22, height: 22, filter: 'drop-shadow(0 1px 1px rgba(0,0,0,0.5))' }} />
-              <span style={{ minWidth: 36, fontSize: 15, fontWeight: 700, color: col, whiteSpace: 'nowrap' }}>{G.fk(v)}</span>
-              <span style={{ fontSize: 10, letterSpacing: 0.6, color: '#CDBB8E' }}>{l}</span>
+              <span style={{ minWidth: 36, fontSize: fz(15), fontWeight: 700, color: col, whiteSpace: 'nowrap' }}>{G.fk(v)}</span>
+              <span style={{ fontSize: fz(10), letterSpacing: 0.6, color: '#CDBB8E' }}>{l}</span>
             </span>
           ))}
         </div>
-        <button onClick={onClose} aria-label="Згорнути план" style={{ position: 'absolute', right: 10, top: 10, width: 40, height: 40, ...plaque, fontSize: 22, fontWeight: 700, cursor: 'pointer', borderRadius: 4 }}>✕</button>
+        <button onClick={onClose} aria-label="Згорнути план" style={{ position: 'absolute', right: 10, top: 10, width: 40, height: 40, ...plaque, fontSize: fz(22), fontWeight: 700, cursor: 'pointer', borderRadius: 4 }}>✕</button>
         {panel === null && <div style={{ position: 'absolute', left: 10, bottom: 12 }}><NotebookBtn rivals={c.rivals} hostile={hostile} onClick={() => setPanel('riv')} /></div>}
         {panel !== 'riv' && <div style={{ position: 'absolute', right: 10, bottom: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <button onClick={() => setKey((v) => !v)} aria-label="Умовні знаки" style={{ width: 46, height: 46, fontSize: 22, fontWeight: 700, fontFamily: SERIF, color: '#F1E6C8', background: 'linear-gradient(180deg, rgba(60,42,22,0.96), rgba(30,20,10,0.96))', border: '1.5px solid #B8913C', borderRadius: 4, boxShadow: '0 2px 4px rgba(0,0,0,0.5)', cursor: 'pointer' }}>?</button>
-          {([['+', 0.2], ['−', -0.2]] as const).map(([l, d]) => <button key={l} onClick={() => setZoom((z) => Math.min(2, Math.max(minZ(), +(z + d).toFixed(2))))} style={{ width: 46, height: 46, fontSize: 28, fontWeight: 700, fontFamily: SERIF, color: INK, background: 'linear-gradient(180deg,#E2C374,#B8913C 60%,#9A7630)', border: '1.5px solid #4A3812', borderRadius: 4, boxShadow: '0 2px 4px rgba(0,0,0,0.5)', cursor: 'pointer' }}>{l}</button>)}
+          <button onClick={() => setKey((v) => !v)} aria-label="Умовні знаки" style={{ width: 46, height: 46, fontSize: fz(22), fontWeight: 700, fontFamily: SERIF, color: '#F1E6C8', background: 'linear-gradient(180deg, rgba(60,42,22,0.96), rgba(30,20,10,0.96))', border: '1.5px solid #B8913C', borderRadius: 4, boxShadow: '0 2px 4px rgba(0,0,0,0.5)', cursor: 'pointer' }}>?</button>
+          {([['+', 0.2], ['−', -0.2]] as const).map(([l, d]) => <button key={l} onClick={() => setZoom((z) => Math.min(2, Math.max(minZ(), +(z + d).toFixed(2))))} style={{ width: 46, height: 46, fontSize: fz(28), fontWeight: 700, fontFamily: SERIF, color: INK, background: 'linear-gradient(180deg,#E2C374,#B8913C 60%,#9A7630)', border: '1.5px solid #4A3812', borderRadius: 4, boxShadow: '0 2px 4px rgba(0,0,0,0.5)', cursor: 'pointer' }}>{l}</button>)}
         </div>}
         {key && <Legend rivals={c.rivals} onClose={() => setKey(false)} />}
       </div>
@@ -813,12 +831,12 @@ export function CityMap({ s, run, focus, onClose }: { s: GameState; run: Run; fo
           <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8, padding: '4px 2px 4px' }}>
             {panel === 'riv' ? <PowerSheet c={c} when={s} selR={selR} onSel={setSelR}>{null}</PowerSheet> : <>{card}{actions}</>}
           </div>
-          {rivMode && rv && (used ? <div style={{ flexShrink: 0, paddingTop: 8, fontSize: 14, fontStyle: 'italic', color: '#E9E1C2' }}>{doneT}</div> : (
+          {rivMode && rv && (used ? <div style={{ flexShrink: 0, paddingTop: 8, fontSize: fz(14), fontStyle: 'italic', color: '#E9E1C2' }}>{doneT}</div> : (
             <div style={{ flexShrink: 0, paddingTop: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, letterSpacing: 1.6, fontWeight: 700, color: '#D9C79B', marginBottom: 4 }}>ЩО ЗРОБИТИ З {G.rivalCase(rv, 'ins').toUpperCase()} · 1 ХІД<span style={{ flex: 1, height: 1, background: 'rgba(217,199,155,0.35)' }} /></div>
-              {rv.ally ? <div style={{ fontSize: 14, fontStyle: 'italic', color: '#E9E1C2' }}>Дім скріплено шлюбом. {rv.f ? 'Вона' : 'Він'} більше не полює на вас.</div> : <>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: fz(10), letterSpacing: 1.6, fontWeight: 700, color: '#D9C79B', marginBottom: 4 }}>ЩО ЗРОБИТИ З {G.rivalCase(rv, 'ins').toUpperCase()} · 1 ХІД<span style={{ flex: 1, height: 1, background: 'rgba(217,199,155,0.35)' }} /></div>
+              {rv.ally ? <div style={{ fontSize: fz(14), fontStyle: 'italic', color: '#E9E1C2' }}>Дім скріплено шлюбом. {rv.f ? 'Вона' : 'Він'} більше не полює на вас.</div> : <>
                 <div style={{ display: 'flex', gap: 4 }}>{acts.map((o) => <ToolChip key={o.act} o={o} on={cur?.act === o.act} locked={used} onPick={() => setPick(o.act)} />)}</div>
-                {cur && !used && <div style={{ marginTop: 8, padding: '4px 8px', fontSize: 12, lineHeight: 1.3, color: '#E9E1C2', background: 'rgba(0,0,0,0.3)', borderLeft: '3px solid #B8913C' }}>
+                {cur && !used && <div style={{ marginTop: 8, padding: '4px 8px', fontSize: fz(12), lineHeight: 1.3, color: '#E9E1C2', background: 'rgba(0,0,0,0.3)', borderLeft: '3px solid #B8913C' }}>
                   <b style={{ color: cur.gainT ? '#9FD7B0' : '#F0D78C' }}>{cur.gainT || `до ${G.fmt(cur.gain)} кр.`}</b>{cur.cost ? <b style={{ color: '#F4A08C' }}> · платите {G.fmt(cur.cost)} кр.</b> : null} — {cur.sub}
                 </div>}
               </>}
@@ -827,7 +845,7 @@ export function CityMap({ s, run, focus, onClose }: { s: GameState; run: Run; fo
           <div style={{ display: 'flex', gap: 8, flexShrink: 0, paddingTop: 8 }}>
             <DeskBtn style={{ flex: 1 }} onClick={() => setPanel(null)}>До карти</DeskBtn>
             {!used && <DeskBtn kind="brass" style={{ flex: 2, flexDirection: 'column', gap: 0, lineHeight: 1.1 }} disabled={!cur} onClick={stamp}>
-              {cur ? <><span style={{ fontSize: 10, letterSpacing: 1.6, opacity: 0.75 }}>ПРОШТАМПУВАТИ</span><span>{cur.t}</span></> : 'Оберіть дію'}
+              {cur ? <><span style={{ fontSize: fz(10), letterSpacing: 1.6, opacity: 0.75 }}>ПРОШТАМПУВАТИ</span><span>{cur.t}</span></> : 'Оберіть дію'}
             </DeskBtn>}
           </div>
         </div>

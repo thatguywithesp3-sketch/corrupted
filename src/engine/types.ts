@@ -189,7 +189,8 @@ export interface DeckState { today: string[]; seen: string[]; flags: Record<stri
 
 export interface YearMark { patron: number; people: number; system: number; threat: number; clean: number; cash: number; floor: number; wh: number }
 
-export type StampKind ='signed' | 'declined' | 'decided' | 'dark';
+/** `personal`: a family matter between the papers — it is not a document and gets no stamp. */
+export type StampKind = 'signed' | 'declined' | 'decided' | 'dark' | 'personal';
 
 export interface GameState {
   v: 1;

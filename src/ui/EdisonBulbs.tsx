@@ -3,6 +3,7 @@
 // a brass socket on that plate. Glass carries dust, smudges, fine scratches and soot at the top,
 // bulbs cast shadows on the plate, lit bulbs spill warm light on the niche walls.
 // done = steady dim glow, current = bright and flickering, ahead = unlit.
+import { fz } from './typeScale';
 
 const BW = 40, BH = 66;
 
@@ -117,7 +118,7 @@ export function EdisonBulbs({ count, step }: { count: number; step: number }) {
       {/* engraved numerals on a brass strip at the front lip */}
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 4, display: 'flex', justifyContent: 'center', gap: 16 }}>
         {Array.from({ length: count }, (_, i) => (
-          <span key={i} style={{ width: BW, textAlign: 'center', fontFamily: "'Old Standard TT', serif", fontSize: 10, fontWeight: 700, letterSpacing: 1,
+          <span key={i} style={{ width: BW, textAlign: 'center', fontFamily: "'Old Standard TT', serif", fontSize: fz(10), fontWeight: 700, letterSpacing: 1,
             color: i <= step ? '#E7C27A' : '#7A6440', textShadow: '0 -1px 0 rgba(0,0,0,0.7), 0 1px 0 rgba(255,220,150,0.15)' }}>{['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][i]}</span>
         ))}
       </div>

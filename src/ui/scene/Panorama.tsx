@@ -9,6 +9,7 @@ import { Crowd, type Pools } from './Crowd';
 import { CROWD } from './crowdMap';
 import type { GameState } from '../../engine';
 import * as G from '../../engine';
+import { fz } from '../typeScale';
 
 export type PanoKind = 'morning' | 'evening';
 
@@ -283,33 +284,33 @@ export function Panorama({ s, kind, onDone }: { s: GameState; kind: PanoKind; on
       {/* the title: big for a moment, then it settles into a small plaque */}
       <div style={{ position: 'absolute', left: 16, right: 16, top: '24%', textAlign: 'center', color: ink, textShadow: '0 2px 12px rgba(0,0,0,.85), 0 0 30px rgba(0,0,0,.6)', fontFamily: "'Old Standard TT', serif", animation: 'pano-title 2.9s ease-out .15s both', pointerEvents: 'none' }}>
         {morning && lit && reg === 'empire' && <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><RomeiFlag w={40} style={{ boxShadow: '0 2px 8px rgba(0,0,0,.6)' }} /></div>}
-        {morning && <div style={{ fontSize: 10, letterSpacing: 1.6, fontWeight: 700, opacity: 0.85, whiteSpace: 'nowrap' }}>{reg === 'empire' && era <= 2 ? 'ПОРТ-АУРУМ · ВАЛЬДОРІЯ · РОМЕЙСЬКА ІМПЕРІЯ' : reg === 'soviet' ? 'ПОРТ-АУРУМ · ВАЛЬДОРІЯ · СТСД' : 'ПОРТ-АУРУМ · ВАЛЬДОРІЯ'}</div>}
-        <div style={{ fontFamily: "'Ruslan Display', serif", fontSize: 64, lineHeight: 1, marginTop: 6 }}>{night ? 'Вечір' : 'Ранок'}</div>
+        {morning && <div style={{ fontSize: fz(10), letterSpacing: 1.6, fontWeight: 700, opacity: 0.85, whiteSpace: 'nowrap' }}>{reg === 'empire' && era <= 2 ? 'ПОРТ-АУРУМ · ВАЛЬДОРІЯ · РОМЕЙСЬКА ІМПЕРІЯ' : reg === 'soviet' ? 'ПОРТ-АУРУМ · ВАЛЬДОРІЯ · СТСД' : 'ПОРТ-АУРУМ · ВАЛЬДОРІЯ'}</div>}
+        <div style={{ fontFamily: "'Ruslan Display', serif", fontSize: fz(64), lineHeight: 1, marginTop: 6 }}>{night ? 'Вечір' : 'Ранок'}</div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 6 }}>
           <span style={{ width: 40, height: 1, background: ink, opacity: 0.6 }} />
-          <span style={{ fontFamily: "'Abril Fatface', serif", fontSize: 26, letterSpacing: 2 }}>{s.year}</span>
+          <span style={{ fontFamily: "'Abril Fatface', serif", fontSize: fz(26), letterSpacing: 2 }}>{s.year}</span>
           <span style={{ width: 40, height: 1, background: ink, opacity: 0.6 }} />
         </div>
-        <div style={{ fontSize: 14, fontStyle: 'italic', marginTop: 4, opacity: 0.9 }}>{s.served + 1}-й рік на службі · {s.first} {s.surname}</div>
+        <div style={{ fontSize: fz(14), fontStyle: 'italic', marginTop: 4, opacity: 0.9 }}>{s.served + 1}-й рік на службі · {s.first} {s.surname}</div>
       </div>
       <div style={{ position: 'absolute', left: 12, top: 12, display: 'flex', alignItems: 'baseline', gap: 8, padding: '5px 12px', borderRadius: 15, background: 'rgba(20,12,6,.55)', border: '1px solid rgba(240,215,140,.35)', color: ink, fontFamily: "'Old Standard TT', serif", animation: 'pano-plaque .6s ease-out 2.7s both', pointerEvents: 'none' }}>
-        <span style={{ fontFamily: "'Ruslan Display', serif", fontSize: 17 }}>{night ? 'Вечір' : 'Ранок'}</span>
-        <span style={{ fontSize: 13, fontWeight: 700 }}>{s.year}</span>
-        <span style={{ fontSize: 11, opacity: 0.75 }}>{s.served + 1}-й рік служби</span>
+        <span style={{ fontFamily: "'Ruslan Display', serif", fontSize: fz(17) }}>{night ? 'Вечір' : 'Ранок'}</span>
+        <span style={{ fontSize: fz(13), fontWeight: 700 }}>{s.year}</span>
+        <span style={{ fontSize: fz(11), opacity: 0.75 }}>{s.served + 1}-й рік служби</span>
       </div>
 
       {/* what the city is saying: one scrap of paper per stop */}
       {notes.map((n, i) => (
         <div key={i} style={{ position: 'absolute', left: 16, right: 16, bottom: 22, ['--r' as string]: `${i % 2 ? 1.2 : -1.4}deg`, padding: '7px 12px 8px', background: '#F1E8CF', color: '#1F1A14', boxShadow: '0 10px 22px rgba(0,0,0,.6), inset 0 0 18px rgba(140,100,40,.25)', fontFamily: "'Old Standard TT', serif", opacity: 0, animation: n.last ? `pano-notelast .7s ease-out ${n.at}s forwards` : `pano-note ${n.dur}s ease-out ${n.at}s both`, pointerEvents: 'none' } as CSSProperties}>
           <span aria-hidden="true" style={{ position: 'absolute', left: '50%', top: -6, width: 12, height: 12, marginLeft: -6, borderRadius: '50%', background: 'radial-gradient(circle at 35% 30%, #E06A55, #7E1E16)', boxShadow: '0 2px 3px rgba(0,0,0,.5)' }} />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10, letterSpacing: 2, fontWeight: 700, color: '#6A5638' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: fz(10), letterSpacing: 2, fontWeight: 700, color: '#6A5638' }}>
             <span style={{ width: 7, height: 7, transform: 'rotate(45deg)', background: n.tone === 'good' ? '#3F8A5A' : n.tone === 'bad' ? '#B8322A' : '#9A8458' }} />
             {(n.place + (night ? ' · ВВЕЧЕРІ ГОВОРЯТЬ' : ' · ЗРАНКУ ГОВОРЯТЬ')).toUpperCase()}
           </div>
-          <div style={{ marginTop: 2, fontSize: 15, lineHeight: 1.22 }}>{n.t}</div>
+          <div style={{ marginTop: 2, fontSize: fz(15), lineHeight: 1.22 }}>{n.t}</div>
         </div>
       ))}
-      <div style={{ position: 'absolute', right: 12, top: 18, textAlign: 'right', fontSize: 10, letterSpacing: 1.5, color: ink, fontFamily: "'Old Standard TT', serif", opacity: 0, animation: 'pano-hint 2.4s ease-in-out 3s infinite both' }}>торкніться ›</div>
+      <div style={{ position: 'absolute', right: 12, top: 18, textAlign: 'right', fontSize: fz(10), letterSpacing: 1.5, color: ink, fontFamily: "'Old Standard TT', serif", opacity: 0, animation: 'pano-hint 2.4s ease-in-out 3s infinite both' }}>торкніться ›</div>
       <div aria-hidden="true" style={{ position: 'absolute', left: 0, bottom: 0, height: 3, background: night ? '#B8913C' : '#F0D78C', animation: `pano-timer ${T + 0.6}s linear forwards` }} />
     </div>
   );

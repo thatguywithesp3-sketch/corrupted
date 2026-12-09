@@ -87,7 +87,8 @@ function tip(s: GameState) {
 }
 
 const STAMP: Record<G.StampKind, { t: string; c: string }> = {
-  signed: { t: 'ПІДПИСАНО', c: '#8E2A1F' }, declined: { t: 'ВІДХИЛЕНО', c: '#1F1A14' }, decided: { t: 'ВИРІШЕНО', c: '#23417A' }, dark: { t: 'ВИКОНАТИ', c: '#5E1A12' }
+  signed: { t: 'ПІДПИСАНО', c: '#8E2A1F' }, declined: { t: 'ВІДХИЛЕНО', c: '#1F1A14' }, decided: { t: 'ВИРІШЕНО', c: '#23417A' }, dark: { t: 'ВИКОНАТИ', c: '#5E1A12' },
+  personal: { t: '', c: '#6B5A3C' }
 };
 
 /** Map Era-I palette hexes to the current era (one pass, like the generator). Skips era-native subtrees. */
@@ -262,7 +263,7 @@ export function buildView(ctx: Ctx): any {
   v.yestT = s.lastDec ? s.lastDec.t : '';
   v.yestPills = s.lastDec ? fxPills(s.lastDec.d, { ...s, shadow: 0 }).filter((x) => x.text !== 'ФАТАЛЬНО') : [];
   const st = s.lastStamp ? STAMP[s.lastStamp] : null;
-  v.hasStamp = !!st; v.stampT = st ? (L.stampWords || {})[st.t] || st.t : ''; v.stampC = st ? st.c : '#8E2A1F';
+  v.hasStamp = !!st && s.lastStamp !== 'personal'; v.stampT = st ? (L.stampWords || {})[st.t] || st.t : ''; v.stampC = st ? st.c : '#8E2A1F';
   const last = R.length - 1;
   const dreamProg = [s.dreamDone ? 'маєток на Замковому пагорбі куплено' : s.estate ? 'маєток уже належить роду — збережіть його до кінця служби' : fmt(s.clean) + ' з ' + fmt(G.RULES.estate.price) + ' чистими на маєток', 'зараз ' + G.rankName(s).toLowerCase() + ', а треба ' + G.rankName(s, last).toLowerCase(), 'загроза ' + tv + ' — на відставці має бути менше ' + G.RULES.dreamCleanThreat, 'зараз ' + G.rankName(s).toLowerCase() + ', а вершина — Палац дожа'][s.dream];
   // Era II goals speak of the trust and the new power, not of the manor and the doge
@@ -287,8 +288,13 @@ export function buildView(ctx: Ctx): any {
   // ---- office
   const docs = G.docsFor(s), cur = G.currentDoc(s);
   const dcFrom = cur.kind === 'scheme' ? cur.scheme.from : cur.choice.from;
-  v.docLabel = s.doc + 1 + ' / ' + docs.length; // «З» in the small-caps face reads as «3»
-  v.pile = docs.slice(s.doc + 1).map((_, i) => ({ top: 6 + i * 5 + 'px', rot: (i % 2 ? 2.2 : -2.4) + 'deg' }));
+  // family matters come between the papers: they are not documents, so the counter and the pile skip them
+  const isFam = (d: G.Doc) => d.kind === 'choice' && d.who?.kind === 'fam';
+  const papers = docs.filter((d) => !isFam(d)).length, before = docs.slice(0, s.doc).filter((d) => !isFam(d)).length;
+  v.docLabel = before + 1 + ' / ' + papers; // «З» in the small-caps face reads as «3»
+  v.docTab = isFam(cur) ? 'ОСОБИСТЕ' : 'ДОКУМЕНТ ' + v.docLabel;
+  v.paperNo = before; // the number of the paper closed last, for the slip
+  v.pile = docs.slice(s.doc + 1).filter((d) => !isFam(d)).map((_, i) => ({ top: 6 + i * 5 + 'px', rot: (i % 2 ? 2.2 : -2.4) + 'deg' }));
   v.docFrom = dcFrom; v.docInitial = dcFrom.charAt(0);
   v.docHeadLine = String(L.docHead || '').replace('{from}', dcFrom).replace('{no}', String(214 + s.served * 3 + s.doc));
   v.cardNo = String(214 + s.served * 3 + s.doc);

@@ -77,9 +77,21 @@ const ANCHOR: [number, number, number, boolean][] = [[214, 140, 1, false], [228,
 /** piers of the harbour (from the south shore into the bay) and the landing stage under the town hall */
 const PIERS: [number, number, number, number][] = [[198, 190, 3, 12], [212, 194, 3, 13], [226, 198, 3, 13], [240, 203, 3, 12], [182, 104, 8, 2.4]];
 
+/** a fixed size in plan units that still grows to the legible minimum the map sets (--lbl-min), up to twice its size */
+const grow = (size: number) => ({ fontSize: `max(${size}px, min(var(--lbl-min, 0px), ${size * 2}px))` });
 const Label = ({ x, y, t, size = 2.1, italic = true, rot = 0, font = 'Old Standard TT, serif', ink = INK, paper = PAPER, spacing = 0 }: { x: number; y: number; t: string; size?: number; italic?: boolean; rot?: number; font?: string; ink?: string; paper?: string; spacing?: number }) => (
-  <text x={x} y={y} textAnchor="middle" fontFamily={font} fontSize={size} letterSpacing={spacing} fontStyle={italic && !font.includes('PT Sans') ? 'italic' : 'normal'} fill={ink} stroke={paper} strokeWidth=".6" paintOrder="stroke" transform={rot ? `rotate(${rot} ${x} ${y})` : undefined}>{t}</text>
+  // the plan is memoised per power, so the zoom reaches its labels as a CSS variable set on the map's <svg>
+  // (--lbl-min, plan units): a label grows to it, up to twice its size; small names (< 2.5) step aside when
+  // even that is not enough (class `far` on the map, see CityMap)
+  <text x={x} y={y} textAnchor="middle" fontFamily={font} className={size < 2.5 ? 'pl-minor' : undefined} style={grow(size)} letterSpacing={spacing} fontStyle={italic && !font.includes('PT Sans') ? 'italic' : 'normal'} fill={ink} stroke={paper} strokeWidth=".6" paintOrder="stroke" transform={rot ? `rotate(${rot} ${x} ${y})` : undefined}>{t}</text>
 );
+
+/** the district names; on the overview the map draws them again over the houses (CityMap, class `mp-far`),
+ *  because grown to a legible size they would sink under the painted buildings */
+export function DistrictLabels({ look }: { look: PlanLook }) {
+  const survey = look.style === 'plan';
+  return <>{(Object.keys(G.DISTRICTS) as G.District[]).map((k) => <Label key={k} x={G.DISTRICTS[k].label[0]} y={G.DISTRICTS[k].label[1]} t={(look.names[k] || G.DISTRICTS[k].t).toUpperCase()} size={survey ? 3.6 : 3.3} italic={false} spacing={survey ? 0.4 : 0} font={look.font} ink={look.ink} paper={look.paper} />)}</>;
+}
 
 function PlanArtInner({ look }: { look: PlanLook }) {
   const ink = look.ink, paper = look.paper, survey = look.style === 'plan';
@@ -178,12 +190,12 @@ function PlanArtInner({ look }: { look: PlanLook }) {
       {survey && <g style={{ pointerEvents: 'none' }}>
         {Array.from({ length: Math.ceil(W / step) + 1 }, (_, i) => <path key={'x' + i} d={`M${i * step} -4 V${H + 4}`} stroke="#A3241C" strokeWidth=".18" strokeOpacity=".35" />)}
         {Array.from({ length: Math.ceil(H / step) + 1 }, (_, i) => <path key={'y' + i} d={`M-4 ${i * step} H${W + 4}`} stroke="#A3241C" strokeWidth=".18" strokeOpacity=".35" />)}
-        {cols.slice(0, Math.ceil(W / step)).map((c, i) => <text key={c} x={i * step + step / 2} y="1.6" textAnchor="middle" fontSize="2.6" fontFamily={look.font} fontWeight={700} fill="#A3241C" fillOpacity=".7">{c}</text>)}
-        {Array.from({ length: Math.ceil(H / step) }, (_, i) => <text key={i} x="-1.4" y={i * step + step / 2} textAnchor="middle" fontSize="2.6" fontFamily={look.font} fontWeight={700} fill="#A3241C" fillOpacity=".7">{i + 1}</text>)}
+        {cols.slice(0, Math.ceil(W / step)).map((c, i) => <text key={c} x={i * step + step / 2} y="1.6" textAnchor="middle" style={grow(2.6)} fontFamily={look.font} fontWeight={700} fill="#A3241C" fillOpacity=".7">{c}</text>)}
+        {Array.from({ length: Math.ceil(H / step) }, (_, i) => <text key={i} x="-1.4" y={i * step + step / 2} textAnchor="middle" style={grow(2.6)} fontFamily={look.font} fontWeight={700} fill="#A3241C" fillOpacity=".7">{i + 1}</text>)}
       </g>}
 
       {/* labels */}
-      {(Object.keys(G.DISTRICTS) as G.District[]).map((k) => <Lbl key={k} x={G.DISTRICTS[k].label[0]} y={G.DISTRICTS[k].label[1]} t={(look.names[k] || G.DISTRICTS[k].t).toUpperCase()} size={survey ? 3.6 : 3.3} italic={false} spacing={survey ? 0.4 : 0} />)}
+      <g className="pl-districts"><DistrictLabels look={look} /></g>
       <Lbl x={40} y={212.4} t="Сквер" size={1.9} />
       <Lbl x={G.BRIDGE[0] + 6} y={G.BRIDGE[1] + 9} t="Кам’яний міст" size={1.9} />
       <Lbl x={74} y={258} t="р. Аурумка" size={2.3} rot={-2} />
@@ -192,8 +204,8 @@ function PlanArtInner({ look }: { look: PlanLook }) {
       <Lbl x={278} y={326} t="Заводська пристань" size={2} rot={90} />
 
       {/* compass, scale, cartouche */}
-      <g transform={`translate(${W - 12} ${H - 12})`}><circle r="5" fill="none" stroke={ink} strokeWidth=".3" /><path d="M0 -4.8 L1.1 0 L0 4.8 L-1.1 0 Z" fill={ink} /><path d="M-4.8 0 L0 -1.1 L4.8 0 L0 1.1 Z" fill="none" stroke={ink} strokeWidth=".25" /><text y="-6.2" textAnchor="middle" fontSize="2" fontFamily={look.font} fill={ink}>{survey ? 'Пн' : 'Пн.'}</text></g>
-      <g transform={`translate(12 ${H - 2})`}><path d="M0 0 H22 M0 -1 V1 M11 -.8 V.8 M22 -1 V1" stroke={ink} strokeWidth=".35" /><rect x="0" y="-.5" width="11" height="1" fill={ink} /><text x="11" y="3.4" textAnchor="middle" fontSize="2" fontFamily={look.font} fill={ink}>{survey ? '500 м' : '500 сажнів'}</text></g>
+      <g transform={`translate(${W - 12} ${H - 12})`}><circle r="5" fill="none" stroke={ink} strokeWidth=".3" /><path d="M0 -4.8 L1.1 0 L0 4.8 L-1.1 0 Z" fill={ink} /><path d="M-4.8 0 L0 -1.1 L4.8 0 L0 1.1 Z" fill="none" stroke={ink} strokeWidth=".25" /><text y="-6.2" textAnchor="middle" style={grow(2)} fontFamily={look.font} fill={ink}>{survey ? 'Пн' : 'Пн.'}</text></g>
+      <g transform={`translate(12 ${H - 2})`}><path d="M0 0 H22 M0 -1 V1 M11 -.8 V.8 M22 -1 V1" stroke={ink} strokeWidth=".35" /><rect x="0" y="-.5" width="11" height="1" fill={ink} /><text x="11" y="3.4" textAnchor="middle" style={grow(2)} fontFamily={look.font} fill={ink}>{survey ? '500 м' : '500 сажнів'}</text></g>
       <g transform={`translate(${W - 40} 4)`}>
         <rect width="38" height="10" fill={paper} fillOpacity=".85" stroke={ink} strokeWidth=".3" /><rect x=".7" y=".7" width="36.6" height="8.6" fill="none" stroke={ink} strokeWidth=".15" />
         <text x="19" y="5" textAnchor="middle" fontSize={survey ? 3 : 3.2} fontFamily={look.caps ? look.font : 'Ruslan Display, serif'} fontWeight={look.caps ? 700 : 400} letterSpacing={survey ? 0.4 : 0} fill={ink}>{look.title}</text>
