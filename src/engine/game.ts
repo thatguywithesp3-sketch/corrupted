@@ -2,8 +2,8 @@ import { getEra, str, ERA_COUNT } from './content';
 import { rand, randInt } from './rng';
 import { RULES } from './rules';
 import { startChronicle, eventFor, startEvent } from './chronicle';
-import { REGIME_TURN, dressRivals, regimeOf } from './regime';
-import { carryCity, CITY_V, cityEvening, cityMorning, inheritCity, initCity } from './city';
+import { REGIME_TURN, REGIME_FROM, dressRivals, regimeOf, paperOf, patronWord } from './regime';
+import { carryCity, CITY_V, cityEvening, cityMorning, inheritCity, initCity, rivalCase } from './city';
 import { applyStory, cardById, dealYear, deckOf } from './deck';
 import { clamp100, fmt, fk, kinFor, mapText } from './text';
 import type {
@@ -97,7 +97,7 @@ export function offersFor(s: GameState): Offer[] {
     const r = R[s.rank + 1];
     o.push({ id: 'promo', t: S(s, 'offer.promo.t', { rank: rankName(s, s.rank + 1) }), sub: S(s, 'offer.promo.sub', { cost: fmt(r.cost) }), btn: S(s, 'offer.promo.btn', { cost: fmt(r.cost) }) });
   }
-  if (s.rank === last && s.patron > O.patronMin) o.push({ id: 'pres', t: S(s, 'offer.pres.t'), sub: S(s, 'offer.pres.sub', { cost: fmt(RULES.presidentFee) }), btn: S(s, 'offer.pres.btn') });
+  if (s.rank === last && s.patron > O.patronMin && (s.era !== 2 || s.year >= RULES.summit2.from)) o.push({ id: 'pres', t: S(s, 'offer.pres.t'), sub: S(s, 'offer.pres.sub', { cost: fmt(s.era === 2 ? RULES.summit2.fee : RULES.presidentFee) }), btn: S(s, 'offer.pres.btn') });
   const E = RULES.estate;
   if (E.on && s.era === 1 && !s.estate && s.clean >= E.price * E.offerFrom)
     o.push({ id: 'estate', t: S(s, 'offer.estate.t'), sub: S(s, 'offer.estate.sub', { cost: fmt(E.price) }), btn: S(s, 'offer.estate.btn', { cost: fmt(E.price) }) });
@@ -288,12 +288,20 @@ function payOut(n: GameState, cost: number) {
 }
 
 /** how a service ends when the era itself ends under it */
+// The stamp says plainly what happened to this head's service; what ended the era (the war of 1914, the war of 1941)
+// is told by the chronicle's newspaper right after, so the final sheet does not name it (Max, 21.11).
 const ERA_END: Record<number, [string, string]> = {
-  0: ['Доба скінчилася', 'Світ, у якому ви служили, скінчився раніше за вашу службу.'],
-  1: ['Війна', 'Липень 1914-го. Імператор оголосив війну Конкордії, і стара служба скінчилася разом зі старим світом.'],
-  2: ['Нова війна', 'Червень 1941-го. Архіви управи палять у дворі, місто евакуюють. Служба скінчилася разом із цілою добою.']
+  0: ['Кінець служби', '']
 };
 
+/** Era II: the final sheet's masthead follows the power of the year (the paper's name, the office that sends the wire) */
+function eraHeader(n: GameState, kind: EndKind): string {
+  if (n.era !== 2) return '';
+  const reg = regimeOf(n);
+  if (kind === 'retire') return paperOf(n) + ' · Оголошення';
+  if (kind === 'collapse') return 'Телеграма · ' + (reg === 'empire' ? 'Канцелярія генерал-губернатора' : reg === 'provisional' ? 'Комісаріат міліції' : reg === 'vnr' ? 'Державна варта' : reg === 'civil' ? 'Губчека' : 'Губвиконком');
+  return '';
+}
 function finish(n: GameState, kind: EndKind, title: string, text: string): GameState {
   const E = RULES.endings, stash = n.cash + n.floor + n.wh;
   let inherit = 0, lost = 0;
@@ -306,7 +314,7 @@ function finish(n: GameState, kind: EndKind, title: string, text: string): GameS
   // Era II goals: the trust (0), a post in the power that stays — the soviets, from the second level (1)
   const era2 = n.era === 2, keeps = kind !== 'collapse' && kind !== 'flee';
   const dream = (n.dream === 0 && (era2 ? !!n.industry && kind !== 'collapse' : RULES.estate.on ? !!n.dreamDone || (!!n.estate && kind !== 'collapse') : n.clean >= RULES.dreamCleanGoal))
-    || (n.dream === 1 && (era2 ? keeps && n.rank >= 1 && n.year >= RULES.trust.from : n.rank >= last))
+    || (n.dream === 1 && (era2 ? keeps && n.rank >= RULES.power.rank && n.year >= RULES.trust.from : n.rank >= last))
     || (n.dream === 2 && kind === 'retire' && n.threat < RULES.dreamCleanThreat) || (n.dream === 3 && kind === 'summit');
   const dynastyOver = kind === 'collapse' && n.tavro;
   const nextStart = n.era < ERA_COUNT ? getEra(n.era + 1).startYear : Infinity;
@@ -314,7 +322,7 @@ function finish(n: GameState, kind: EndKind, title: string, text: string): GameS
   const campaignOver = eraOver && n.era >= ERA_COUNT;
   n.ending = {
     kind, title, text, inherit, lost, dream, dynastyOver, eraOver, campaignOver,
-    header: S(n, 'end.header.' + kind),
+    header: eraHeader(n, kind) || S(n, 'end.header.' + kind),
     life: S(n, 'end.life', { rank: rankName(n), from: n.year - n.served, to: n.year, gen: n.gen }),
     kidAssets: liveKids(n).reduce((a, k) => a + k.assets, 0)
   };
@@ -484,7 +492,7 @@ export function pickOption(s: GameState, index: number): GameState {
   }
   n.headline = o.h; n.body = o.b; n.last = o.d;
   n.art = o.art || doc.choice.art || (doc.who?.kind === 'fam' ? 'family' : doc.who?.kind === 'acc' && doc.who.acc === 'pike' && !doc.choice.art ? 'contractor' : null);
-  n.lastStamp = o.dark ? 'dark' : 'decided'; n.lastDec = { t: o.t, d: o.d };
+  n.lastStamp = doc.who?.kind === 'fam' ? 'personal' : o.dark ? 'dark' : 'decided'; n.lastDec = { t: o.t, d: o.d };
   return advance(n);
 }
 
@@ -684,13 +692,22 @@ export function acceptOffer(s: GameState, id: Offer['id']): GameState {
     return n;
   }
   const R = getEra(n.era).ranks;
-  const cost = id === 'pres' ? RULES.presidentFee : R[n.rank + 1].cost;
+  const cost = id === 'pres' ? (n.era === 2 ? RULES.summit2.fee : RULES.presidentFee) : R[n.rank + 1].cost;
   if (n.cash + n.floor + n.wh + n.clean < cost) {
     n.report.push(line(S(n, 'rep.noMoney', { cost: fmt(cost) }), 'bad', 'dirty'));
     n.offers = n.offers.filter((x) => x.id !== id);
     return n;
   }
   payOut(n, cost);
+  if (id === 'pres' && n.era === 2) {
+    // Era II: no campaign — the congress votes the way the apparatus tells it to
+    const share = congressVotes(n), Q = RULES.summit2;
+    if (share > Q.win) return finish(n, 'summit', S(n, 'end.president.t', {}, n.gender), S(n, 'end.president.x', { share, first: n.first, surname: n.surname }, n.gender));
+    n.patron = Math.max(1, n.patron - Q.losePatron); n.threat += Q.loseThreat;
+    n.report.push(line(S(n, 'rep.congressLost', { share }), 'bad', 'patron', true));
+    n.offers = n.offers.filter((x) => x.id !== 'pres');
+    return n;
+  }
   if (id === 'pres') {
     // promises made to the guilds over the years count as votes in the Great Council
     const pledged = n.deck ? Object.keys(n.deck.flags).filter((f) => f.startsWith('votes_')).length * RULES.campaign.pledgeVotes : 0;
@@ -715,19 +732,49 @@ export function sleep(s: GameState): GameState {
   if (n.city && n.city.v === CITY_V) cityMorning(n, n.city); else n.city = initCity(n);
   dealYear(n);
   regimeTurn(s, n);
+  regimeEve(n);
   // the great events of Era II (1917, 1918, 1920) take the front page and ask for a decision
   if (RULES.chronicle.on && eventFor(n)) startEvent(n);
   return n;
+}
+
+/** Era II, the last year of a power: the city already whispers that it will not last — a warning to step back */
+function regimeEve(n: GameState) {
+  if (n.era !== 2 || !n.city || !Object.values(REGIME_FROM).includes(n.year + 1)) return;
+  n.city.news.unshift({ kind: 'flavor', head: 'Кажуть, ця влада довго не протримається', text: `Хто стоїть надто близько до ${patronWord(n, 'gen')}, впаде разом із ним, а високі посади нова влада перевіряє першими. Обережні тримаються посередині й не висовуються.` });
+}
+
+/** Era II: how many delegates of the congress vote for the head of the house (percent) */
+export function congressVotes(s: GameState): number {
+  const Q = RULES.summit2, marks = s.chron?.marks || [];
+  return Math.max(0, Math.min(99, Math.round(Q.base + s.patron * Q.kP + s.system * Q.kS + (marks.includes('commissar') || marks.includes('reds') ? 4 : 0))));
 }
 
 /** Era II: a new power under the official's desk — a new name for the same post, a new patron, a new paper */
 function regimeTurn(s: GameState, n: GameState) {
   const was = regimeOf({ era: s.era, year: n.year - 1 }), now = regimeOf(n);
   if (!now || now === 'empire' || was === now) return;
+  const CASES = ['gen', 'dat', 'acc', 'ins'] as const;
+  const before: Record<string, string> = {}, beforeCase: Record<string, string[]> = {};
+  n.city?.rivals.forEach((r) => { before[r.id] = r.name; beforeCase[r.id] = CASES.map((k) => rivalCase(r, k)); });
   dressRivals(n.city, now);
+  // the city's news of the night was written under the old names: the morning paper prints them under the new ones
+  n.city?.news.forEach((x) => { const r = x.rival ? n.city!.rivals.find((y) => y.id === x.rival) : null; const old = x.rival ? before[x.rival] : ''; if (r && old && old !== r.name) {
+    // the name in every case it was printed in («Пані Ельзі Берг» → «Товаришці Берг»)
+    const swap = (t: string) => CASES.reduce((acc, k, i) => acc.split(beforeCase[r.id][i]).join(rivalCase(r, k)), t).split(old).join(r.name);
+    x.head = swap(x.head); x.text = swap(x.text);
+  } });
   const t = REGIME_TURN[now];
   n.headline = t.h; n.body = t.b; n.art = now === 'soviet' ? 'council' : 'portrait';
   n.report.push(line(`Посаду перейменовано: тепер ви — ${rankName(n).toLowerCase()}.`, 'neu', 'patron', true));
+  // the new power checks those who served the old one: the higher the post and the closer to the old patron, the worse
+  const Rg = RULES.regime, close = Math.max(0, s.patron - Rg.closeFrom), check = Rg.turnThreat + Rg.perRank * n.rank + Math.round(close * Rg.closeK);
+  n.threat += check;
+  n.report.push(line(`Нова влада перевіряє тих, хто служив старій: ризик +${check}.`, 'bad', 'patron', true));
+  if (n.rank >= 1 && s.patron >= Rg.demoteFrom) {
+    n.rank -= 1;
+    n.report.push(line(`Ви стояли надто близько до попередньої влади: вас понижено. Тепер ви — ${rankName(n).toLowerCase()}.`, 'bad', 'patron', true));
+  }
   // the new patron knows you only by hearsay: half of the old favour (or grudge) is gone
   n.patron = Math.round(50 + (n.patron - 50) * 0.5);
   if (now === 'soviet' && n.estate) {
@@ -792,7 +839,8 @@ export function electionNight(s: GameState, stuff: boolean): GameState {
 // ============================================================ actions: will / next generation
 
 /** Pick an heir. Same era for generation 2; at the end of an era the heir opens the next one. */
-export function pickHeir(s: GameState, heirId: string): GameState {
+/** dream: the family's goal for the new era, chosen with the heir when the era ends (its index in the new era's dreams) */
+export function pickHeir(s: GameState, heirId: string, dream?: number): GameState {
   const e = s.ending;
   if (s.screen !== 'ending' || !e) throw new Error('Not at the will');
   const h = s.heirs.find((x) => x.id === heirId);
@@ -801,7 +849,7 @@ export function pickHeir(s: GameState, heirId: string): GameState {
   const n = newGame(s.rng, nextEra);
   n.rng = s.rng; n.history = clone(s.history);
   const tr = h.trait === null ? null : getEra(nextEra).traits[h.trait] || null;
-  n.screen = 'morning'; n.surname = s.surname; n.first = h.first; n.gender = h.g; n.dream = s.dream; n.face = h.face ?? null;
+  n.screen = 'morning'; n.surname = s.surname; n.first = h.first; n.gender = h.g; n.dream = e.eraOver && dream !== undefined ? dream : s.dream; n.face = h.face ?? null;
   n.gen = e.eraOver ? 1 : s.gen + 1;
   if (!e.eraOver) n.year = s.year + 1;
   const H = RULES.heir;
