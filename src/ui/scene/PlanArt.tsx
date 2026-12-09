@@ -13,7 +13,7 @@ import { memo } from 'react';
 import * as G from '../../engine';
 import type { PlanLook } from '../skin';
 import { DECOR, SHEET } from './mapLayout';
-import { CITY, WALLS, ROOFS } from './planCity';
+import { cityFor, PALETTE } from './planCity';
 
 const INK = '#2A2014', PAPER = '#E8DBB8', ROAD = '#F0E6C6';
 const f = (n: number) => n.toFixed(2);
@@ -27,41 +27,6 @@ const SQUARES = [
   pad(placeOf('ratusha').x, placeOf('ratusha').y, 15), pad(placeOf('opera').x, placeOf('opera').y, 15), pad(placeOf('station').x, placeOf('station').y, 22),
   ...G.INSTS.filter((i) => i.id === 'whisper').map((i) => pad(i.x, i.y, 21))
 ];
-
-// Ordinary houses, precomputed once into a handful of paths (thousands of houses, so no per-house elements).
-// Engraved: the roof is lifted by the height of the walls and the front wall (the side facing south, towards the
-// viewer) hangs below it; the roof is hipped, its sunlit slope lighter. Survey: the bare footprint.
-const WALL = 1.15;
-/** the edges of a clockwise outline that face south-east (away from the light): the engraver's shade line */
-const shadeEdges = (q: G.Pt[]) => q.map((p, i) => {
-  const n = q[(i + 1) % q.length], nx = n[1] - p[1], ny = -(n[0] - p[0]);
-  return nx + ny > 0.05 ? `M${f(p[0])} ${f(p[1])}L${f(n[0])} ${f(n[1])}` : '';
-}).join('');
-const HOUSES = (() => {
-  const plan = G.getPlan();
-  const front: string[] = [], roofs: string[][] = [[], [], []], ridge: string[] = [], lit: string[] = [], foot: string[] = [], shade: string[] = [];
-  plan.bldgs.forEach((b, i) => {
-    const a = (b.r * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a);
-    const Q = (u: number, v: number, dy = 0): G.Pt => [b.x + u * ca - v * sa, b.y + u * sa + v * ca + dy];
-    const S = (p: G.Pt) => `${f(p[0])} ${f(p[1])}`;
-    const hw = b.w / 2, hh = b.h / 2;
-    const corners = [Q(-hw, -hh), Q(hw, -hh), Q(hw, hh), Q(-hw, hh)];
-    foot.push(`M${corners.map(S).join('L')}Z`);
-    // the front wall: the lowest edge of the footprint, from the roof line down to the ground
-    const idx = [0, 1, 2, 3].sort((p, q) => corners[q][1] - corners[p][1]).slice(0, 2).sort((p, q) => corners[p][0] - corners[q][0]);
-    const [l, r] = idx.map((k) => corners[k]);
-    front.push(`M${S([l[0], l[1] - WALL])}L${S([r[0], r[1] - WALL])}L${S(r)}L${S(l)}Z`);
-    const up = (p: G.Pt): G.Pt => [p[0], p[1] - WALL];
-    roofs[(i * 7 + (b.k || 0)) % 3].push(`M${corners.map((p) => S(up(p))).join('L')}Z`);
-    const long = b.w >= b.h, L = long ? hw : hh, Sx = long ? hh : hw, rr = Math.max(0, L - Sx);
-    const R1 = up(long ? Q(-rr, 0) : Q(0, -rr)), R2 = up(long ? Q(rr, 0) : Q(0, rr));
-    const c = (long ? [Q(-hw, -hh), Q(-hw, hh), Q(hw, -hh), Q(hw, hh)] : [Q(-hw, -hh), Q(hw, -hh), Q(-hw, hh), Q(hw, hh)]).map(up);
-    ridge.push(`M${S(R1)}L${S(R2)}M${S(c[0])}L${S(R1)}L${S(c[1])}M${S(c[2])}L${S(R2)}L${S(c[3])}`);
-    lit.push(long ? `M${S(up(Q(-hw, -hh)))}L${S(up(Q(hw, -hh)))}L${S(R2)}L${S(R1)}Z` : `M${S(up(Q(-hw, -hh)))}L${S(up(Q(-hw, hh)))}L${S(R2)}L${S(R1)}Z`);
-    shade.push(shadeEdges(corners));
-  });
-  return { front: front.join(''), roofs: roofs.map((r) => r.join('')), ridge: ridge.join(''), lit: lit.join(''), foot: foot.join(''), shade: shade.join('') };
-})();
 
 /** a tiny seeded rng for the drawing (never the game's) */
 function rng(seed: number) {
@@ -130,7 +95,8 @@ export function DistrictLabels({ look }: { look: PlanLook }) {
 }
 
 function PlanArtInner({ look }: { look: PlanLook }) {
-  const ink = look.ink, paper = look.paper, survey = look.style === 'plan';
+  const ink = look.ink, paper = look.paper, survey = look.style === 'plan', flat = look.flat;
+  const CITY = cityFor(look.city), { walls: WALLS, roofs: ROOFS } = PALETTE[look.city];
   const Lbl = (p: Parameters<typeof Label>[0]) => <Label {...p} font={look.font} ink={ink} paper={paper} />;
   const oldRing = polyD(G.DISTRICTS.old.poly);
   const engraved: Record<string, string> = { hill: '#DCD6B2', old: '#E6D7B6', market: '#E6D7B6', podil: '#E3D4B2', port: '#DED6BE', zar: '#E3D4B2', station: '#DED6BE', univ: '#E0D9B8', sloboda: '#DAD2BC' };
@@ -235,12 +201,6 @@ function PlanArtInner({ look }: { look: PlanLook }) {
         : <g clipPath="url(#pa-d-hill)" strokeLinecap="round"><ellipse cx={HILL.cx + 3} cy={HILL.cy + 3} rx={HILL.rx + 8} ry={HILL.ry + 8} fill="url(#pa-hill)" />{HACHURES.map((d, i) => <path key={i} d={d} stroke="#4E3A20" strokeWidth={[0.42, 0.28, 0.16][i]} strokeOpacity={[0.85, 0.7, 0.5][i]} />)}</g>}
       {[[40, 205, 6, 5], [80, 30, 7, 5], [92, 56, 5, 4], [UNIV.x, UNIV.y - 0.6, 15, 6]].map(([x, y, rx, ry], i) => <ellipse key={i} cx={x} cy={y} rx={rx} ry={ry} fill={survey ? 'url(#pa-park)' : '#B9BE8A'} fillOpacity={survey ? 1 : 0.6} stroke="#4A6A38" strokeWidth={survey ? 0.2 : 0} opacity={survey ? 0.7 : 1} />)}
 
-      {/* the houses */}
-      {survey ? (
-        <path d={HOUSES.foot} fill="#D9C9A6" stroke="#2A2A2A" strokeWidth=".12" strokeOpacity=".7" />
-      ) : (
-        null
-      )}
 
       {/* rails: the station to the harbour and the works */}
       {['M178 284 C192 276 202 262 210 244', 'M190 298 L226 306'].map((d, i) => <g key={i}><path d={d} stroke={ink} strokeWidth="1.6" fill="none" strokeDasharray=".25 1.1" opacity=".7" /><path d={d} stroke={ink} strokeWidth=".3" fill="none" transform="translate(-.45 .3)" /><path d={d} stroke={ink} strokeWidth=".3" fill="none" transform="translate(.45 -.3)" /></g>)}
@@ -251,8 +211,8 @@ function PlanArtInner({ look }: { look: PlanLook }) {
 
       {/* Era I: the city itself, drawn as an artist's bird's-eye view — shadows on the streets, then house by house
           and tree by tree from the back of the sheet to the front (planCity.ts) */}
-      {!survey && <g style={{ pointerEvents: 'none' }}>
-        <path d={CITY.shadows} fill="#2A1C10" fillOpacity=".2" />
+      <g style={{ pointerEvents: 'none' }}>
+        <path d={CITY.shadows} fill="#2A1C10" fillOpacity={flat ? 0.13 : 0.2} />
         {CITY.bands.map((b, i) => <g key={i}>
           {b.walls.map((d, k) => d && <path key={'w' + k} d={d} fill={WALLS[k]} />)}
           {/* the life of a wall: window rows (a dash per window, a row per storey), shop fronts, eave and plinth shadow */}
@@ -262,26 +222,29 @@ function PlanArtInner({ look }: { look: PlanLook }) {
           {b.awnR && <><path d={b.awnR} fill="none" stroke="#F1E6CC" strokeWidth=".2" /><path d={b.awnR} fill="none" stroke="#A8382A" strokeWidth=".2" strokeDasharray=".07 .07" /></>}
           {b.awnG && <><path d={b.awnG} fill="none" stroke="#F1E6CC" strokeWidth=".2" /><path d={b.awnG} fill="none" stroke="#3E6A48" strokeWidth=".2" strokeDasharray=".07 .07" /></>}
           {b.roofs.map((d, k) => d && <path key={'r' + k} d={d} fill={ROOFS[k]} />)}
-          {b.aged && <path d={b.aged} fill="#4A3020" fillOpacity=".16" />}
-          {b.fresh && <path d={b.fresh} fill="#FFD9B0" fillOpacity=".2" />}
-          {b.course && <path d={b.course} fill="none" stroke="#2A140A" strokeWidth=".05" strokeOpacity=".35" />}
+          {!flat && b.aged && <path d={b.aged} fill="#4A3020" fillOpacity=".16" />}
+          {!flat && b.fresh && <path d={b.fresh} fill="#FFD9B0" fillOpacity=".2" />}
+          {!flat && b.course && <path d={b.course} fill="none" stroke="#2A140A" strokeWidth=".05" strokeOpacity=".35" />}
           {b.dorm && <><path d={b.dorm} fill="none" stroke="#E8E0CC" strokeWidth=".24" strokeDasharray=".2 .26" /><path d={b.dorm} fill="none" stroke="#2C2A2C" strokeWidth=".14" strokeDasharray=".2 .26" strokeOpacity=".8" /></>}
           {b.front.map((d, k) => d && <path key={'f' + k} d={d} fill={WALLS[k]} />)}
-          {b.light && <path d={b.light} fill="#FFF4D8" fillOpacity=".28" />}
+          {!flat && b.light && <path d={b.light} fill="#FFF4D8" fillOpacity=".28" />}
+          {b.char && <path d={b.char} fill="#1E1814" fillOpacity=".85" />}
           {b.dark && <path d={b.dark} fill="#2A1608" fillOpacity=".2" />}
           {b.deep && <path d={b.deep} fill="#20120A" fillOpacity=".42" />}
           {b.smoke && <path d={b.smoke} fill="none" stroke="#F4EFE4" strokeWidth=".3" strokeOpacity=".55" strokeLinecap="round" />}
-          {b.line && <path d={b.line} fill="none" stroke="#3A2414" strokeWidth=".09" strokeOpacity=".75" strokeLinejoin="round" />}
-          {b.crown && <><path d={b.crown} fill="#56683A" stroke="#2E3A1C" strokeWidth=".08" /><path d={b.crownLit} fill="#7E8E52" /><path d={b.crownHi} fill="#A9B47A" fillOpacity=".8" /></>}
+          {b.soot && <path d={b.soot} fill="none" stroke="#4A4440" strokeWidth=".5" strokeOpacity=".4" strokeLinecap="round" />}
+          {b.line && <path d={b.line} fill="none" stroke={flat ? ink : '#3A2414'} strokeWidth={flat ? 0.12 : 0.09} strokeOpacity=".75" strokeLinejoin="round" />}
+          {b.flag && <path d={b.flag} fill="#B8261C" />}
+          {b.crown && (flat ? <path d={b.crown} fill="#7E9064" stroke="#3E5A2C" strokeWidth=".1" />
+            : <><path d={b.crown} fill="#56683A" stroke="#2E3A1C" strokeWidth=".08" /><path d={b.crownLit} fill="#7E8E52" /><path d={b.crownHi} fill="#A9B47A" fillOpacity=".8" /></>)}
         </g>)}
-      </g>}
+      </g>
 
-      {!survey && <rect x={SHEET.x} y={SHEET.y} width={SHEET.w} height={SHEET.h} filter="url(#pa-wash)" opacity=".5" style={{ pointerEvents: 'none' }} />}
+      {!flat && <rect x={SHEET.x} y={SHEET.y} width={SHEET.w} height={SHEET.h} filter="url(#pa-wash)" opacity=".5" style={{ pointerEvents: 'none' }} />}
 
-      {/* the civil war on the plan: barricades in red pencil at the bridge, the station and the harbour gate,
-          burnt blocks hatched over in charcoal */}
+      {/* the civil war on the plan: barricades in red pencil at the bridge, the station and the harbour gate
+          (the burnt-out blocks themselves stand in the city, planCity.ts → BURNT) */}
       {look.war && <g style={{ pointerEvents: 'none' }}>
-        {[[40, 180, 7], [232, 238, 6], [176, 290, 5], [62, 322, 5]].map(([x, y, r], i) => <g key={i}><ellipse cx={x} cy={y} rx={r} ry={r * 0.7} fill="#3A3430" fillOpacity=".45" /><ellipse cx={x} cy={y} rx={r} ry={r * 0.7} fill="url(#pa-roof)" opacity=".7" /></g>)}
         {['M140 236 l2 -1.4 l2 1.4 l2 -1.4 l2 1.4 l2 -1.4 l2 1.4', 'M147 256 l2 1.4 l2 -1.4 l2 1.4 l2 -1.4 l2 1.4 l2 -1.4', 'M156 286 l2 -1.3 l2 1.3 l2 -1.3 l2 1.3 l2 -1.3 l2 1.3', 'M186 212 l1.3 2 l-1.3 2 l1.3 2 l-1.3 2'].map((d, i) => <path key={i} d={d} fill="none" stroke="#8E2A1F" strokeWidth=".55" strokeLinejoin="round" />)}
       </g>}
 

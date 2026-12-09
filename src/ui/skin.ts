@@ -133,19 +133,22 @@ export const bizInterior = (s: { era: number }, kind: string) => (s.era <= 2 && 
 export type PlanLook = {
   /** 'engraving' — the hand-tinted plan of Era I; 'plan' — the municipal survey of Era II (flat tints, grid) */
   style: 'engraving' | 'plan';
+  /** which city stands on the sheet (planCity.ts), and whether it is printed flat, without the wash and the fine courses */
+  city: 'e1' | 'e2' | 'e2civil' | 'e2soviet'; flat: boolean;
   paper: string; ink: string; roofs: string[]; font: string; caps: boolean; steam: boolean; war: boolean;
   title: string; sub: string; names: Partial<Record<string, string>>; places: Partial<Record<string, string>>;
 };
-const PLAN_OLD: PlanLook = { style: 'engraving', paper: '#E8DBB8', ink: '#2A2014', roofs: ['#D9C39C', '#D0B58E', '#C8C0A8'], font: 'Old Standard TT, serif', caps: false, steam: false, war: false, title: 'ПОРТ-АУРУМ', sub: 'план міста', names: {}, places: {} };
+const PLAN_OLD: PlanLook = { style: 'engraving', city: 'e1', flat: false, paper: '#E8DBB8', ink: '#2A2014', roofs: ['#D9C39C', '#D0B58E', '#C8C0A8'], font: 'Old Standard TT, serif', caps: false, steam: false, war: false, title: 'ПОРТ-АУРУМ', sub: 'план міста', names: {}, places: {} };
 const PLAN_SOVIET: PlanLook = {
-  style: 'plan', paper: '#E6E1CF', ink: '#232A30', roofs: ['#CFC6AE', '#C4BDA8', '#BDBAAE'], font: "'PT Sans', sans-serif", caps: true, steam: true, war: false,
+  style: 'plan', city: 'e2soviet', flat: true, paper: '#E6E1CF', ink: '#232A30', roofs: ['#CFC6AE', '#C4BDA8', '#BDBAAE'], font: "'PT Sans', sans-serif", caps: true, steam: true, war: false,
   title: 'ПОРТ-АУРУМ', sub: 'план міста · губкомунгосп', names: { hill: 'Пагорб Свободи', podil: 'Червоний Поділ', sloboda: 'Робітнича слобода' },
   places: { Ратуша: 'Міськвиконком', Ливарня: '«Аурумсталь»', Собор: 'Собор (зачинено)' }
 };
-// Era II is a survey plan throughout; the empire's edition keeps the old names, the councils rename the city
-const PLAN_E2 = { style: 'plan' as const, paper: '#E9E4D2', ink: '#262626', font: "'PT Sans', sans-serif", caps: true, steam: true };
-const PLAN_1914: PlanLook = { ...PLAN_OLD, ...PLAN_E2, title: 'ПОРТ-АУРУМ', sub: 'план міста · управа · 1914' };
-const PLAN_CIVIL: PlanLook = { ...PLAN_OLD, ...PLAN_E2, war: true, title: 'ПОРТ-АУРУМ', sub: 'план міста · зі штабу' };
+// 1914: the empire's bird's-eye plan reprinted by the city board, the city forty years older, steamers in the bay;
+// 1920–21: the same sheet, yellowed, burnt blocks and red-pencil barricades from the staff; 1922: the councils'
+// flat municipal print with the survey grid and the new names
+const PLAN_1914: PlanLook = { ...PLAN_OLD, city: 'e2', paper: '#E4D8B9', steam: true, sub: 'план міста · видання управи · 1914' };
+const PLAN_CIVIL: PlanLook = { ...PLAN_1914, city: 'e2civil', paper: '#DDD0AE', war: true, sub: 'план міста · зі штабу' };
 /** one object per power, so the memoised plan only redraws when the power changes */
 export function planLook(s: { era: number; year: number }): PlanLook {
   if (s.era !== 2) return PLAN_OLD;

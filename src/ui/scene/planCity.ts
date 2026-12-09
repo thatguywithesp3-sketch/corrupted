@@ -40,8 +40,23 @@ const STOREY = 0.5, PLINTH = 0.12;
 
 /** materials. Walls: six plasters (cream, ochre, pale rose, stone grey, straw, salmon), brick, weathered timber.
  *  Roofs: red tile, brown tile, slate, copper, dark mansard slate, old mossy tile */
-export const WALLS = ['#EADFC6', '#E2C597', '#EBD3C3', '#DAD6CB', '#EFDDA8', '#E4B9A0', '#B47A58', '#BBA383'];
-export const ROOFS = ['#B66A4C', '#9A5C46', '#7B8084', '#6E9886', '#6B747B', '#9A7E5E'];
+const WALLS = ['#EADFC6', '#E2C597', '#EBD3C3', '#DAD6CB', '#EFDDA8', '#E4B9A0', '#B47A58', '#BBA383'];
+const ROOFS = ['#B66A4C', '#9A5C46', '#7B8084', '#6E9886', '#6B747B', '#9A7E5E'];
+
+/** which city the sheet shows. 'e1' — the 1870s; 'e2' — forty years on, in 1914: the market and the station
+ *  grown into four- and five-storey blocks, more slate and zinc, the works with their stacks; 'e2civil' — the
+ *  same city in 1920–21, with burnt-out shells round the barricades and cold stacks; 'e2soviet' — from 1922,
+ *  the shells cleared, the stacks smoking again, red flags over the offices, the crosses gone from the spires */
+export type CityAge = 'e1' | 'e2' | 'e2civil' | 'e2soviet';
+/** the colours of each print: Era I hand-tinted, 1914 sooted by forty years of coal, the 1922 municipal print flat */
+export const PALETTE: Record<CityAge, { walls: string[]; roofs: string[] }> = {
+  e1: { walls: WALLS, roofs: ROOFS },
+  e2: { walls: ['#E2D8C2', '#D9C098', '#E0CDBF', '#D2CFC6', '#E3D4A8', '#D9B49E', '#A8705A', '#A8977E'], roofs: ['#A8664C', '#8E5A48', '#737A80', '#6A8C80', '#646C73', '#8E7A60'] },
+  e2civil: { walls: ['#D9CFBA', '#CFB892', '#D6C4B6', '#C9C6BE', '#DACBA2', '#CFAC98', '#9C6A56', '#9C8C76'], roofs: ['#9C624C', '#845646', '#6C7278', '#64847A', '#5E666C', '#84725C'] },
+  e2soviet: { walls: ['#EAE3D0', '#E2D2AE', '#E7D5C8', '#DCDAD2', '#E9DDB6', '#DFC3AE', '#B8806A', '#B5A487'], roofs: ['#B4705A', '#9C6E60', '#8A9096', '#7E9A90', '#7A8288', '#9C8870'] }
+};
+/** where the civil war burnt (the same places the war layer marks): the bridge, the harbour gate, the station */
+export const BURNT: [number, number, number][] = [[40, 180, 7], [232, 238, 6], [176, 290, 5], [62, 322, 5]];
 const BRICK = 6, TIMBER = 7, SLATE = 2, COPPER = 3, MANSARD = 4;
 
 export interface Band {
@@ -49,8 +64,10 @@ export interface Band {
   /** strokes: window rows, shop fronts, dormers, eave and plinth shadows, roof courses, outlines */
   win: string; shop: string; awnR: string; awnG: string; smoke: string; dorm: string; eave: string; course: string; line: string; aged: string; fresh: string;
   crown: string; crownLit: string; crownHi: string;
+  /** burnt-out interiors, black smoke, red flags */
+  char: string; soot: string; flag: string;
 }
-const newBand = (): Band => ({ walls: WALLS.map(() => ''), front: WALLS.map(() => ''), roofs: ROOFS.map(() => ''), dark: '', deep: '', light: '', win: '', shop: '', awnR: '', awnG: '', smoke: '', dorm: '', eave: '', course: '', line: '', aged: '', fresh: '', crown: '', crownLit: '', crownHi: '' });
+const newBand = (): Band => ({ walls: WALLS.map(() => ''), front: WALLS.map(() => ''), roofs: ROOFS.map(() => ''), dark: '', deep: '', light: '', win: '', shop: '', awnR: '', awnG: '', smoke: '', dorm: '', eave: '', course: '', line: '', aged: '', fresh: '', crown: '', crownLit: '', crownHi: '', char: '', soot: '', flag: '' });
 
 /** the kinds of house the city is made of; each quarter has its own mix */
 type Kind = 'merchant' | 'stepped' | 'mansard' | 'town' | 'cottage' | 'villa' | 'warehouse';
@@ -99,8 +116,8 @@ function sampleRoad(d: string, step: number): G.Pt[] {
   return out;
 }
 
-export const CITY = (() => {
-  const plan = G.getPlan();
+function buildCity(age: CityAge) {
+  const plan = G.getPlan(), e2 = age !== 'e1';
   const bands = new Map<number, Band>();
   const band = (y: number) => { const k = Math.floor(y / BAND); let b = bands.get(k); if (!b) { b = newBand(); bands.set(k, b); } return b; };
   let shadows = '';
@@ -110,7 +127,7 @@ export const CITY = (() => {
    *  `stepped`: those gable ends rise in steps above the roof; `mansard`: a steep slate skirt with dormers under a
    *  low top; `spire`: a pyramid. Windows run in rows, one per storey, along every wall the viewer sees. */
   const building = (o: { x: number; y: number; deg: number; hw: number; hh: number; H: number; R: number; gable: boolean; wi: number; ri: number; chimney: boolean; tone: number;
-    storeys: number; ridgeV?: boolean; stepped?: boolean; mansard?: boolean; shop?: boolean; spire?: boolean; jit?: number }) => {
+    storeys: number; ridgeV?: boolean; stepped?: boolean; mansard?: boolean; shop?: boolean; spire?: boolean; jit?: number; ruin?: boolean; flag?: boolean; cross?: boolean; stack?: boolean }) => {
     const a = (o.deg * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a), { hw, hh, H, R } = o;
     const J = o.jit ?? 0.05;
     // a hand never draws two corners quite square: each corner of the footprint is nudged a little
@@ -149,6 +166,20 @@ export const CITY = (() => {
       b.eave += L3(p, q, 0, 1, H - 0.06) + L3(p, q, 0, 1, 0.04);
     }
 
+    if (o.ruin) {
+      // a burnt-out shell: the walls stand, the roof is gone, the inside is black; some still smoulder
+      b.char += poly(top);
+      b.line += poly(top);
+      if (o.tone > 0.55) { const c = top[2]; b.soot += `M${f(c[0])} ${f(c[1] - H)}c.5 -.8 -.3 -1.5 .5 -2.3s.9 -1.1 1.8 -1.6`; }
+      return;
+    }
+    if (o.stack) {
+      // a factory stack: a tall brick shaft with a dark cap, smoking unless the works stand cold
+      const c = top[2];
+      b.deep += `M${f(c[0] - 0.12)} ${f(c[1] - H - 0.25)}h.5v.25h-.5Z`;
+      if (age !== 'e2civil') b.soot += `M${f(c[0] + 0.1)} ${f(c[1] - H - 0.3)}c.6 -.7 0 -1.4 1 -2s1.2 -.8 2.4 -1.2`;
+      return;
+    }
     // the roof
     const [c0, c1, c2, c3] = top;
     let rt = top, rH = H, rR = R, rhw = hw, rhh = hh;
@@ -233,7 +264,8 @@ export const CITY = (() => {
       // a thread of smoke from a few of them, drifting east with the wind
       if (o.tone > 0.9) b.smoke += `M${f(cx)} ${f(cy - z - 0.5)}c.3 -.5 -.2 -.9 .3 -1.4s.5 -.7 1.1 -1`;
     }
-    if (o.spire) { const tip = RQ(0, 0); b.line += `M${S(tip)}l0 -.7`; b.deep += `M${f(tip[0] - 0.1)} ${f(tip[1] - tip[2] - 0.75)}h.2v.2h-.2Z`; }
+    if (o.flag) { const m = RQ(0, 0); b.line += `M${S(m)}l0 -1.1`; b.flag += `M${f(m[0])} ${f(m[1] - m[2] - 1.1)}h.75l-.1 .22l.1 .22h-.75Z`; }
+    if (o.spire && o.cross !== false) { const tip = RQ(0, 0); b.line += `M${S(tip)}l0 -.7`; b.deep += `M${f(tip[0] - 0.1)} ${f(tip[1] - tip[2] - 0.75)}h.2v.2h-.2Z`; }
   };
 
   // a church tower over the roofs of each lived-in quarter: the highest-standing house that is not a business lot
@@ -257,7 +289,7 @@ export const CITY = (() => {
       // the church: its nave behind (north of) the bell tower, under slate; the tower in front with a copper spire
       const a = (bd.r * Math.PI) / 180;
       building({ x: bd.x + Math.sin(a) * 4.8, y: bd.y - Math.cos(a) * 4.8, deg: bd.r + 90, hw: 2.5, hh: 1.5, H: 2.7, R: 1.6, gable: true, wi: 3, ri: SLATE, chimney: false, tone: 0.5, storeys: 0 });
-      building({ x: bd.x, y: bd.y, deg: bd.r, hw: 1.2, hh: 1.2, H: 5.4, R: 4.2, gable: false, wi: 3, ri: COPPER, chimney: false, spire: true, tone: 0.5, storeys: 0 });
+      building({ x: bd.x, y: bd.y, deg: bd.r, hw: 1.2, hh: 1.2, H: 5.4, R: 4.2, gable: false, wi: 3, ri: COPPER, chimney: false, spire: true, cross: age !== 'e2soviet', tone: 0.5, storeys: 0 });
       return;
     }
     // the kind of house, by quarter: the old town's narrow merchant houses gable-end to the street (some stepped),
@@ -271,13 +303,18 @@ export const CITY = (() => {
       : dist === 'station' ? (h2 < 0.35 ? 'mansard' : 'town')
       : 'cottage';
     const storeys = { merchant: 3 + (h0 > 0.55 ? 1 : 0), stepped: 3 + (h0 > 0.5 ? 1 : 0), mansard: 3 + (h0 > 0.6 ? 1 : 0), town: 2 + (h0 > 0.45 ? 1 : 0), cottage: 1 + (h0 > 0.62 ? 1 : 0), villa: 2, warehouse: 2 + (h0 > 0.5 ? 1 : 0) }[kind];
-    const H = PLINTH + storeys * STOREY + (h1 - 0.5) * 0.08;
+    // forty years on, the market, the station and part of the old town have been rebuilt a storey or two higher
+    const grown = e2 && (kind === 'mansard' || kind === 'town') && dist !== 'hill' ? (dist === 'old' ? (h0 > 0.5 ? 1 : 0) : 1 + (h1 > 0.6 ? 1 : 0)) : 0;
+    const H = PLINTH + (storeys + grown) * STOREY + (h1 - 0.5) * 0.08;
+    const burnt = BURNT.some(([cx, cy, r]) => Math.hypot(bd.x - cx, (bd.y - cy) / 0.7) < r + 1.5) || (['port', 'station', 'podil', 'market'].includes(dist) && hash(bd.x * 7, bd.y * 11) < 0.05);
+    // 1920–21: shells; from 1922 the burnt lots near the barricades are cleared and still stand empty
+    if (burnt && age === 'e2soviet' && hash(bd.x * 2, bd.y * 9) < 0.5) return;
     // in the dense quarters the houses of a row share their party walls: close the plot gaps
     const terrace = dist === 'old' || dist === 'market' || dist === 'podil' || dist === 'zar';
     const hw = bd.w / 2 + (terrace ? 0.27 : 0), hh = bd.h / 2 * (kind === 'cottage' ? 0.85 : 1), Sh = Math.min(hw, hh), Lh = Math.max(hw, hh);
     const front = kind === 'merchant' || kind === 'stepped';
     const wi = kind === 'warehouse' ? BRICK : kind === 'cottage' && h2 > 0.7 ? TIMBER : Math.floor(h1 * 6);
-    const ri = kind === 'warehouse' ? SLATE : kind === 'villa' ? (h2 > 0.5 ? SLATE : 0) : bd.k === 2 ? SLATE : h0 > 0.7 ? 5 : h0 > 0.4 ? 1 : 0;
+    const ri = kind === 'warehouse' ? SLATE : kind === 'villa' ? (h2 > 0.5 ? SLATE : 0) : bd.k === 2 || (grown && h2 > 0.72) ? SLATE : h0 > 0.7 ? 5 : h0 > 0.4 ? 1 : 0;
     building({
       // cottages were built one by one, by hand: each sits a little askew on its plot
       x: bd.x + (kind === 'cottage' ? (h2 - 0.5) * 0.25 : 0), y: bd.y + (kind === 'cottage' ? (h0 - 0.5) * 0.2 : 0),
@@ -285,9 +322,16 @@ export const CITY = (() => {
       // a gable to the street turns the ridge across the plot and steepens it; cottages have low hipped roofs
       R: front ? Math.min(hw * 1.2, 1.2) : kind === 'warehouse' ? Sh * 0.5 : kind === 'cottage' ? Math.min(Sh * 0.7, 0.8) : Math.min(Sh * 0.85, 1),
       ridgeV: front, gable: front || kind === 'warehouse' || (kind === 'town' && Lh / Sh > 1.7), stepped: kind === 'stepped',
-      mansard: kind === 'mansard', shop: (kind === 'town' || kind === 'mansard' || kind === 'merchant') && h1 > 0.45,
-      wi, ri, chimney: kind !== 'warehouse' && h1 > 0.25, tone: hash(bd.x * 3, bd.y * 7), jit: kind === 'cottage' ? 0.09 : 0.05
+      shop: (kind === 'town' || kind === 'mansard' || kind === 'merchant') && h1 > 0.45,
+      wi, ri, chimney: kind !== 'warehouse' && h1 > 0.25, tone: hash(bd.x * 3, bd.y * 7), jit: kind === 'cottage' ? 0.09 : 0.05,
+      ruin: burnt && age === 'e2civil', mansard: kind === 'mansard' && !(burnt && age === 'e2civil'),
+      flag: age === 'e2soviet' && grown > 0 && hash(bd.x * 17, bd.y * 3) > 0.95
     });
+    // the works' stacks: a few in the 1870s, many by 1914
+    if (kind === 'warehouse' && hash(bd.x * 13, bd.y * 5) > (e2 ? 0.8 : 0.93)) {
+      const a = (bd.r * Math.PI) / 180;
+      building({ x: bd.x + Math.cos(a) * hw * 0.55, y: bd.y + Math.sin(a) * hw * 0.55 + hh * 0.3, deg: bd.r, hw: 0.3, hh: 0.3, H: H + 3.6, R: 0, gable: false, wi: BRICK, ri: SLATE, chimney: false, tone: 0.5, storeys: 0, stack: true });
+    }
   });
 
   // trees: the villas' gardens on the hill and by the university, the green ring round the old town, the parks
@@ -344,4 +388,12 @@ export const CITY = (() => {
 
   const order = [...bands.keys()].sort((p, q) => p - q).map((k) => bands.get(k)!);
   return { bands: order, shadows, count: plan.bldgs.length, trees: trees.length };
-})();
+}
+
+const built = new Map<CityAge, ReturnType<typeof buildCity>>();
+/** each city is built once, the first time its sheet is opened */
+export function cityFor(age: CityAge) {
+  let c = built.get(age);
+  if (!c) { c = buildCity(age); built.set(age, c); }
+  return c;
+}
